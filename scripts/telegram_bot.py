@@ -543,6 +543,20 @@ def admin_command(chat, text):
             send(chat,"فرمت: /setwalletcard شماره_کارت"); return
         db("bot_settings","POST",payload={"key":"wallet_card","value":card},prefer="resolution=merge-duplicates,return=minimal")
         send(chat,"✅ شماره کارت شارژ کیف پول ذخیره شد."); return
+    if cmd=="/topups":
+        rows=db("wallet_topups",params={"status":"eq.pending","select":"id,telegram_id,amount,receipt_file_id,created_at","order":"created_at.desc","limit":"20"})
+        if not rows:
+            send(chat,"📭 هیچ درخواست شارژِ در انتظار بررسی وجود ندارد."); return
+        send(chat,f"💰 {len(rows)} درخواست شارژ در انتظار بررسی:")
+        for row in rows:
+            tid=int(row["id"])
+            markup={"inline_keyboard":[[{"text":"✅ تأیید شارژ","callback_data":f"wallet:approve:{tid}"},{"text":"❌ رد درخواست","callback_data":f"wallet:reject:{tid}"}]]}
+            caption=f"💰 درخواست شارژ #{tid}\nکاربر: {row['telegram_id']}\nمبلغ: {int(row['amount']):,} تومان\nثبت: {fmt_date(row.get('created_at'))}"
+            if row.get("receipt_file_id"):
+                send_photo(chat,row["receipt_file_id"],caption,markup)
+            else:
+                send(chat,caption+"\n⚠️ تصویر رسید ذخیره نشده است.",markup)
+        return
     if cmd=="/setsupport":
         handle=arg.strip().lstrip("@")
         if not handle or not all(ch.isalnum() or ch=="_" for ch in handle):
