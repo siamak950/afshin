@@ -23,7 +23,7 @@ SOURCES = [
 ]
 PREFIXES = ("vless://", "vmess://", "trojan://", "ss://", "ssr://",
             "hy2://", "hysteria2://", "tuic://")
-URI_RE = re.compile(r"^(?:vless|vmess|trojan|ss|ssr|hy2|hysteria2|tuic)://\\S+$")
+URI_RE = re.compile(r"^(?:vless|vmess|trojan|ss|ssr|hy2|hysteria2|tuic)://\S+$")
 
 def decode_feed(raw):
     raw = raw.strip().lstrip("\ufeff")
