@@ -38,10 +38,10 @@ SOURCES = [
 ]
 PREFIXES = ("vless://", "vmess://", "trojan://", "ss://", "ssr://",
             "hy2://", "hysteria2://", "tuic://")
-URI_RE = re.compile(r"^(?:vless|vmess|trojan|ss|ssr|hy2|hysteria2|tuic)://\\S+$")
+URI_RE = re.compile(r"^(?:vless|vmess|trojan|ss|ssr|hy2|hysteria2|tuic)://\S+$")
 
 def decode_feed(raw):
-    raw = raw.strip().lstrip("\\ufeff")
+    raw = raw.strip().lstrip("\ufeff")
     if "://" not in raw:
         compact = "".join(raw.split())
         try:
@@ -60,7 +60,7 @@ for source in SOURCES:
         with urllib.request.urlopen(req, timeout=35) as response:
             raw = response.read(8_000_000).decode("utf-8", errors="ignore")
         for line in decode_feed(raw).splitlines():
-            item = line.strip().lstrip("\\ufeff")
+            item = line.strip().lstrip("\ufeff")
             if URI_RE.match(item) and item not in seen:
                 seen.add(item)
                 nodes.append(item)
@@ -70,17 +70,17 @@ for source in SOURCES:
 if not nodes:
     raise SystemExit("No valid URI collected; preserving previously published files.")
 
-plain = "\\n".join(nodes) + "\\n"
+plain = "\n".join(nodes) + "\n"
 with open("configs.txt", "w", encoding="utf-8") as f:
     f.write(plain)
 with open("configs_base64.txt", "w", encoding="ascii") as f:
-    f.write(base64.b64encode(plain.encode("utf-8")).decode("ascii") + "\\n")
+    f.write(base64.b64encode(plain.encode("utf-8")).decode("ascii") + "\n")
 
 stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 with open("status.txt", "w", encoding="utf-8") as f:
-    f.write(f"Last successful refresh: {stamp}\\nUnique entries: {len(nodes)}\\n")
-    f.write(f"Sources configured: {len(SOURCES)}\\nSources failed: {len(errors)}\\n")
+    f.write(f"Last successful refresh: {stamp}\nUnique entries: {len(nodes)}\n")
+    f.write(f"Sources configured: {len(SOURCES)}\nSources failed: {len(errors)}\n")
     if errors:
-        f.write("Source errors (other sources may still have succeeded):\\n")
-        f.write("\\n".join(errors) + "\\n")
+        f.write("Source errors (other sources may still have succeeded):\n")
+        f.write("\n".join(errors) + "\n")
 print(f"Published {len(nodes)} unique entries from {len(SOURCES)} configured sources.")
