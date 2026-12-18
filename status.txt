@@ -1,4 +1,6 @@
-Initial source refresh: 2026-12-18T15:56:54.629Z
-Unique entries: 223
-Source: Bllare/V2ray-Configs ALL.txt
-Next automatic refresh: daily via GitHub Actions
+Last successful refresh: 2026-12-18 16:25 UTC
+Unique entries: 19682
+Sources configured: 35
+Sources failed: 1
+Source errors (other sources may still have succeeded):
+https://raw.githubusercontent.com/MahanKenway/Freedom-V2Ray/main/All_Configs_Sub.txt: HTTPError: HTTP Error 404: Not Found
