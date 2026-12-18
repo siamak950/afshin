@@ -1,6 +1,11 @@
 name: V2Ray config refresh every 8 hours
 
 on:
+  push:
+    branches: [master]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/update-configs.yml"
   schedule:
     - cron: "17 */8 * * *"
   workflow_dispatch:
