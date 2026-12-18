@@ -10,7 +10,7 @@ from pathlib import Path
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 # Fallback to the Telegram account ID supplied by the owner, in case the repo
 # secret was not created or was given the wrong name.
-ALLOWED_CHAT = (os.environ.get("TELEGRAM_CHAT_ID", "").strip() or "279207339")
+ALLOWED_CHAT = (os.environ.get("TELEGRAM_CHAT_ID", "").strip() or "9222523986")
 API = f"https://api.telegram.org/bot{TOKEN}/"
 OFFSET_FILE = Path("bot_offset.txt")
 BASE = "https://raw.githubusercontent.com/siamak950/afshin/master/"
