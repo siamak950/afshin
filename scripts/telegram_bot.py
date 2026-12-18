@@ -417,14 +417,70 @@ def admin_user_report(chat, telegram_id):
         send(chat, "⚠️ گزارش کاربر دریافت نشد. جدول activity_logs را در Supabase بررسی کن.")
 
 def admin_panel(chat):
-    pending=db("orders",params={"status":"eq.pending","select":"id,telegram_id,product_name,price,created_at","order":"created_at.asc","limit":"30"})
-    products=db("products",params={"select":"id,name,active","order":"created_at.desc","limit":"30"})
-    lines=["🔐 پنل مدیریت","━━━━━━━━━━━━━━",f"سفارش‌های در انتظار: {len(pending)}"]
-    for o in pending: lines.append(f"#{o['id']} | کاربر {o['telegram_id']} | {o['product_name']} | {o['price']}")
-    lines += ["","محصولات:"]
-    for p in products: lines.append(f"#{p['id']} {p['name']} | فعال: {p['active']}")
-    lines += ["","دستورات مدیریت:","/stats گزارش آماری","/user شناسه_تلگرام گزارش یک کاربر","/addproduct نام|نوع|قیمت|حجمGB|روز","/addstock شناسه_محصول|متن_کانفیگ","/approve شناسه_سفارش","/reject شناسه_سفارش","/setusage شناسه_اشتراک|حجم_مصرفیGB"]
-    send(chat,"\n".join(lines))
+    pending=db("orders",params={"status":"eq.pending","select":"id","limit":"100"})
+    products=db("products",params={"select":"id","limit":"100"})
+    lines=["🔐 پنل مدیریت Afshin VPN","━━━━━━━━━━━━━━",
+           f"🛒 سفارش‌های منتظر بررسی: {len(pending)}",
+           f"📦 تعداد محصولات ثبت‌شده: {len(products)}",
+           "", "از دکمه‌های زیر برای مدیریت ربات استفاده کن."]
+    markup={"inline_keyboard":[
+        [{"text":f"🛒 درخواست‌های خرید ({len(pending)})","callback_data":"admin:orders"}],
+        [{"text":"👥 مدیریت کاربران","callback_data":"admin:users"}],
+        [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"}],
+        [{"text":"📊 آمار ربات","callback_data":"admin:stats"}]
+    ]}
+    send(chat,"\\n".join(lines),markup)
+
+def admin_users_page(chat):
+    rows=db("profiles",params={"select":"telegram_id,first_name,last_name,username,created_at","order":"created_at.desc","limit":"15"})
+    if not rows:
+        send(chat,"هنوز کاربری ثبت نشده است."); return
+    keyboard=[]
+    for p in rows:
+        tid=str(p["telegram_id"])
+        name=" ".join(x for x in [p.get("first_name"),p.get("last_name")] if x) or "بدون نام"
+        keyboard.append([{"text":f"{name[:22]} | {tid}","callback_data":f"admin:user:{tid}"}])
+    keyboard.append([{"text":"⬅️ بازگشت به پنل","callback_data":"admin:home"}])
+    send(chat,"👥 کاربران ربات\\nبرای دیدن وضعیت و مدیریت دسترسی، یک کاربر را انتخاب کن:",{"inline_keyboard":keyboard})
+
+def admin_user_card(chat, tid):
+    rows=db("profiles",params={"telegram_id":f"eq.{tid}","select":"telegram_id,first_name,last_name,username,created_at","limit":"1"})
+    if not rows:
+        send(chat,"کاربر پیدا نشد."); return
+    p=rows[0]
+    access=db("user_access",params={"telegram_id":f"eq.{tid}","select":"blocked,reason","limit":"1"})
+    blocked=bool(access and access[0].get("blocked"))
+    name=" ".join(x for x in [p.get("first_name"),p.get("last_name")] if x) or "بدون نام"
+    status="⛔ مسدود" if blocked else "✅ دسترسی فعال"
+    action={"text":"🔓 وصل‌کردن دسترسی","callback_data":f"admin:unblock:{tid}"} if blocked else {"text":"⛔ قطع دسترسی","callback_data":f"admin:block:{tid}"}
+    send(chat,f"👤 اطلاعات کاربر\\nنام: {name}\\nشناسه: {tid}\\nنام کاربری: @{p.get('username') or 'ندارد'}\\nوضعیت: {status}\\nتاریخ عضویت: {fmt_date(p.get('created_at'))}",{"inline_keyboard":[[action],[{"text":"📋 گزارش فعالیت","callback_data":f"admin:report:{tid}"}],[{"text":"⬅️ فهرست کاربران","callback_data":"admin:users"}]]})
+
+def admin_orders_page(chat):
+    rows=db("orders",params={"status":"eq.pending","select":"id,telegram_id,product_name,price,created_at","order":"created_at.asc","limit":"30"})
+    if not rows:
+        send(chat,"✅ هیچ درخواست خرید در انتظار بررسی نیست.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]}); return
+    for o in rows:
+        text=f"🛒 درخواست خرید #{o['id']}\\nکاربر: {o['telegram_id']}\\nمحصول: {o.get('product_name') or 'نامشخص'}\\nمبلغ: {o.get('price',0)}\\nتاریخ: {fmt_date(o.get('created_at'))}"
+        markup={"inline_keyboard":[
+            [{"text":"✅ تأیید و ارسال کانفیگ","callback_data":f"admin:approve:{o['id']}"},{"text":"❌ رد درخواست","callback_data":f"admin:reject:{o['id']}"}],
+            [{"text":"👤 مشاهده کاربر","callback_data":f"admin:user:{o['telegram_id']}"}]
+        ]}
+        send(chat,text,markup)
+
+def admin_settings_page(chat):
+    rows=db("bot_settings",params={"key":"eq.support_username","select":"value","limit":"1"})
+    support=rows[0].get("value") if rows else "@tootayana"
+    send(chat,f"⚙️ تنظیمات ربات\\n━━━━━━━━━━━━━━\\nپشتیبانی فعلی: {support}\\n\\nبرای تغییر آیدی پشتیبانی، دستور زیر را بفرست:\\n/setsupport @username\\n\\nبرای مدیریت محصولات و موجودی:\\n/addproduct و /addstock\\n\\nبرای مشاهده آمار: /stats",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+
+def is_user_blocked(tid):
+    if not db_ready() or str(tid)==ADMIN_ID:
+        return False
+    try:
+        rows=db("user_access",params={"telegram_id":f"eq.{tid}","select":"blocked","limit":"1"})
+        return bool(rows and rows[0].get("blocked"))
+    except Exception as exc:
+        print(f"User access check failed: {type(exc).__name__}: {exc}",flush=True)
+        return False
 
 def admin_command(chat, text):
     if not is_admin(chat):
@@ -434,6 +490,12 @@ def admin_command(chat, text):
         return
     cmd,_,arg=text.partition(" ")
     if cmd=="/admin": admin_panel(chat); return
+    if cmd=="/setsupport":
+        handle=arg.strip().lstrip("@")
+        if not handle or not all(ch.isalnum() or ch=="_" for ch in handle):
+            send(chat,"فرمت: /setsupport @username"); return
+        db("bot_settings","POST",payload={"key":"support_username","value":"@"+handle},prefer="resolution=merge-duplicates,return=minimal")
+        send(chat,"✅ آیدی پشتیبانی ربات به‌روزرسانی شد."); return
     if cmd=="/adminadd":
         if str(chat) != ADMIN_ID:
             send(chat, "⛔ فقط مدیر اصلی می‌تواند مدیر جدید تعریف کند."); return
@@ -531,10 +593,13 @@ def handle_message(message):
     if text == "🔐 ورود مدیران":
         begin_admin_login(chat)
         return
+    if is_user_blocked(user.get("id")):
+        send(chat,"⛔ دسترسی شما به ربات توسط مدیریت غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیر.")
+        return
     if text.startswith("/adminadd ") and str(chat) == ADMIN_ID:
         try: api("deleteMessage", {"chat_id":chat, "message_id":message.get("message_id")}, timeout=10)
         except Exception: pass
-    if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage")):
+    if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage","/setsupport")):
         admin_command(chat,text); return
     if text=="/start":
         if db_ready():
@@ -557,8 +622,10 @@ def handle_message(message):
     elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
     elif normalized in ("📊 حجم و زمان باقی‌مانده","/usage"): subscriptions(chat,user)
     elif normalized in ("📞 پشتیبانی","/support"):
-        support_markup={"inline_keyboard":[[{"text":"💬 گفت‌وگو با ادمین پشتیبانی","url":"https://t.me/tootayana"}]]}
-        send(chat,"برای ارتباط مستقیم با ادمین پشتیبانی روی دکمه زیر بزن:",support_markup)
+        rows=db("bot_settings",params={"key":"eq.support_username","select":"value","limit":"1"}) if db_ready() else []
+        handle=(rows[0].get("value") if rows else "@tootayana").lstrip("@")
+        support_markup={"inline_keyboard":[[{"text":"💬 گفت‌وگو با پشتیبانی","url":f"https://t.me/{handle}"}]]}
+        send(chat,"برای ارتباط مستقیم با پشتیبانی روی دکمه زیر بزن:",support_markup)
     elif normalized in ("/help","راهنما"): send(chat,"از منوی پایین برای حساب، فروشگاه و اشتراک‌ها استفاده کن.",menu())
     else: send(chat,"از دکمه‌های منو استفاده کن یا /start را بزن.",menu())
 
@@ -580,6 +647,30 @@ def handle_callback(query):
             begin_admin_registration(chat)
             answer_callback(query["id"], "فرم ثبت‌نام باز شد")
             return
+        if data.startswith("admin:"):
+            if not is_admin(chat):
+                answer_callback(query["id"],"دسترسی مدیریت نداری"); return
+            if data=="admin:home": admin_panel(chat); answer_callback(query["id"],"پنل مدیریت"); return
+            if data=="admin:users": admin_users_page(chat); answer_callback(query["id"],"فهرست کاربران"); return
+            if data=="admin:orders": admin_orders_page(chat); answer_callback(query["id"],"درخواست‌های خرید"); return
+            if data=="admin:settings": admin_settings_page(chat); answer_callback(query["id"],"تنظیمات"); return
+            if data=="admin:stats": admin_stats(chat); answer_callback(query["id"],"آمار"); return
+            if data.startswith("admin:user:"):
+                admin_user_card(chat,data.split(":",2)[2]); answer_callback(query["id"],""); return
+            if data.startswith("admin:report:"):
+                admin_user_report(chat,data.split(":",2)[2]); answer_callback(query["id"],""); return
+            if data.startswith("admin:block:") or data.startswith("admin:unblock:"):
+                action,tid=data.split(":",2)[1:]
+                blocked=action=="block"
+                db("user_access","POST",payload={"telegram_id":tid,"blocked":blocked,"reason":"تغییر وضعیت از پنل مدیریت"},prefer="resolution=merge-duplicates,return=minimal")
+                try: send(tid,"⛔ دسترسی شما توسط مدیریت غیرفعال شد." if blocked else "✅ دسترسی شما دوباره فعال شد.")
+                except Exception: pass
+                admin_user_card(chat,tid); answer_callback(query["id"],"وضعیت دسترسی ذخیره شد"); return
+            if data.startswith("admin:approve:"):
+                admin_command(chat,"/approve "+data.rsplit(":",1)[1]); answer_callback(query["id"],"درخواست بررسی شد"); return
+            if data.startswith("admin:reject:"):
+                admin_command(chat,"/reject "+data.rsplit(":",1)[1]); answer_callback(query["id"],"درخواست بررسی شد"); return
+            answer_callback(query["id"],"دکمه نامعتبر"); return
         if data.startswith("get:"):
             kind=data.split(":",1)[1]
             if kind not in ("configs","mtproto","socks5"):
