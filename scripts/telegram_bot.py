@@ -52,10 +52,29 @@ def send(chat_id, text, markup=None):
 def answer_callback(callback_id, text=""):
     api("answerCallbackQuery", {"callback_query_id":callback_id, "text":text})
 
+def send_document(chat_id, filename, caption):
+    url = BASE + urllib.parse.quote(filename)
+    api("sendDocument", {"chat_id":chat_id, "document":url, "caption":caption})
+
+def config_menu(chat):
+    markup={"inline_keyboard":[
+        [{"text":"📄 کانفیگ متنی","callback_data":"file:configs.txt"},
+         {"text":"🔤 کانفیگ Base64","callback_data":"file:configs_base64.txt"}]
+    ]}
+    send(chat,"📥 دریافت کانفیگ‌های V2Ray / Xray\nفهرست به‌صورت خودکار هر ۸ ساعت به‌روزرسانی می‌شود.",markup)
+
+def proxy_menu(chat):
+    markup={"inline_keyboard":[
+        [{"text":"🛰 پروکسی MTProto تلگرام","callback_data":"file:mtproto.txt"}],
+        [{"text":"🔌 پروکسی SOCKS5","callback_data":"file:socks5.txt"}]
+    ]}
+    send(chat,"🛰 دریافت پروکسی‌های تلگرام\nفهرست به‌صورت خودکار هر ۸ ساعت به‌روزرسانی می‌شود.",markup)
+
 def menu():
     return {"keyboard":[
         [{"text":"👤 حساب کاربری من"},{"text":"🛒 فروشگاه"}],
         [{"text":"📦 خریدهای من"},{"text":"📡 اشتراک‌های فعال"}],
+        [{"text":"📥 دریافت کانفیگ"},{"text":"🛰 پروکسی تلگرام"}],
         [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}]
     ],"resize_keyboard":True,"is_persistent":True}
 
@@ -212,7 +231,9 @@ def handle_message(message):
     # Create or refresh a profile only when the database is configured.
     if db_ready(): profile_for(user)
     normalized=text.lower()
-    if normalized in ("👤 حساب کاربری من","/me","/account"): account(chat,user)
+    if normalized in ("📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
+    elif normalized in ("🛰 پروکسی تلگرام","/proxies","/proxy"): proxy_menu(chat)
+    elif normalized in ("👤 حساب کاربری من","/me","/account"): account(chat,user)
     elif normalized in ("🛒 فروشگاه","/shop"): shop(chat)
     elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
     elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
@@ -227,6 +248,14 @@ def handle_callback(query):
     chat=str(msg.get("chat",{}).get("id",""))
     user=query.get("from",{})
     try:
+        if data.startswith("file:"):
+            filename=data.split(":",1)[1]
+            allowed={"configs.txt","configs_base64.txt","mtproto.txt","socks5.txt"}
+            if filename not in allowed:
+                answer_callback(query["id"],"فایل نامعتبر"); return
+            answer_callback(query["id"],"در حال ارسال فایل…")
+            send_document(chat,filename,"📡 فهرست به‌روز شده Afshin VPN Bot")
+            return
         if not db_ready():
             answer_callback(query["id"],"فروشگاه موقتاً غیرفعال است")
             if chat: send(chat,"🛒 ثبت سفارش تا زمان اتصال پایگاه داده موقتاً غیرفعال است.",menu())
@@ -247,6 +276,8 @@ def main():
     commands=[
       {"command":"start","description":"شروع و ساخت حساب کاربری"},
       {"command":"shop","description":"فروشگاه اشتراک‌ها"},
+      {"command":"configs","description":"دریافت کانفیگ‌ها"},
+      {"command":"proxies","description":"دریافت پروکسی تلگرام"},
       {"command":"me","description":"حساب کاربری من"},
       {"command":"orders","description":"خریدهای من"},
       {"command":"subscriptions","description":"اشتراک‌های فعال"},
