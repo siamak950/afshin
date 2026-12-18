@@ -38,5 +38,7 @@ jobs:
             echo "No changes to publish."
           else
             git commit -m "chore: refresh public configs"
+            git fetch origin master
+            git rebase origin/master
             git push
           fi
