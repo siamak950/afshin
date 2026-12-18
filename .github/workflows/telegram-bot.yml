@@ -37,25 +37,30 @@ jobs:
         run: python -u scripts/telegram_bot.py
       - name: Save Telegram update offset
         if: always()
+        shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add bot_offset.txt bot_state.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore: update Telegram bot offset"
+            git commit -m "chore: update Telegram bot state"
             git fetch origin master
             if ! git rebase origin/master; then
               if git diff --name-only --diff-filter=U | grep -qx "bot_offset.txt"; then
-                remote_offset=$(git show origin/master:bot_offset.txt 2>/dev/null || echo 0)
-                local_offset=$(cat bot_offset.txt 2>/dev/null || echo 0)
+                local_offset=$(git show REBASE_HEAD:bot_offset.txt 2>/dev/null | grep -E '^[0-9]+$' | sort -n | tail -1)
+                remote_offset=$(git show origin/master:bot_offset.txt 2>/dev/null | grep -E '^[0-9]+$' | sort -n | tail -1)
+                local_offset=${local_offset:-0}
+                remote_offset=${remote_offset:-0}
                 if [ "$remote_offset" -gt "$local_offset" ]; then
-                  printf "%s\\n" "$remote_offset" > bot_offset.txt
+                  chosen_offset=$remote_offset
                 else
-                  printf "%s\\n" "$local_offset" > bot_offset.txt
+                  chosen_offset=$local_offset
                 fi
+                printf '%s\n' "$chosen_offset" > bot_offset.txt
                 git add bot_offset.txt
                 GIT_EDITOR=true git rebase --continue
               else
+                git rebase --abort
                 exit 1
               fi
             fi
