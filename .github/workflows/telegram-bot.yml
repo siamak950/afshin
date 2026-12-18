@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: afshin-telegram-bot
+  group: afshin-repository-writes
   cancel-in-progress: false
 
 jobs:
