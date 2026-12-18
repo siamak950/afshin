@@ -1,7 +1,7 @@
-name: Refresh Telegram proxies every 5 minutes
+name: Refresh Telegram proxies every 8 hours
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "23 */8 * * *"
   workflow_dispatch:
   push:
     branches: [master]
