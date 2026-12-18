@@ -70,7 +70,9 @@ def format_proxy_list(kind):
 
 def handle(message):
     chat = str(message.get("chat", {}).get("id", ""))
-    if chat != ALLOWED_CHAT: return
+    if chat != ALLOWED_CHAT:
+        print(f"Ignored Telegram message from chat_id={chat}; configured chat_id={ALLOWED_CHAT}")
+        return
     command = (message.get("text") or "").strip().lower().split("@", 1)[0]
     if command in ("/start", "/help"):
         send_text(chat, "سلام! 🤖\nبه Afshin VPN Manager خوش اومدی.\n\n/all همه کانفیگ‌ها\n/vless کانفیگ VLESS\n/vmess کانفیگ VMess\n/trojan کانفیگ Trojan\n/ss کانفیگ Shadowsocks\n/mtproto پروکسی‌های MTProto با لینک افزودن\n/socks پروکسی‌های SOCKS5 با لینک افزودن\n/proxy هر دو نوع پروکسی\n/status وضعیت به‌روزرسانی\n\nپروکسی‌های عمومی متعلق به اشخاص ثالث‌اند؛ برای اطلاعات حساس از آن‌ها استفاده نکن.")
