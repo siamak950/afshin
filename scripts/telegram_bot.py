@@ -1,143 +1,254 @@
 #!/usr/bin/env python3
-"""Afshin VPN Manager: text lists and one-tap Telegram proxy links."""
-import json, os, time, urllib.parse, urllib.request
+"""Afshin VPN Manager: public Telegram accounts, shop and subscription dashboard."""
+import json, os, time, urllib.parse, urllib.request, urllib.error
 from pathlib import Path
+from datetime import datetime, timezone
 
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-ALLOWED_CHAT = (os.environ.get("TELEGRAM_CHAT_ID", "").strip() or "279207339")
+ADMIN_ID = os.environ.get("ADMIN_TELEGRAM_ID", "").strip()
+DB_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+DB_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 API = f"https://api.telegram.org/bot{TOKEN}/"
 BASE = "https://raw.githubusercontent.com/siamak950/afshin/master/"
 OFFSET_FILE = Path("bot_offset.txt")
 
+def http_json(url, data=None, headers=None, method=None, timeout=35):
+    body = None if data is None else json.dumps(data, ensure_ascii=False).encode()
+    req = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            raw = response.read().decode("utf-8", "replace")
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")
+        raise RuntimeError(f"HTTP {exc.code}: {detail[:500]}") from exc
+
 def api(method, data=None, timeout=35):
-    req = urllib.request.Request(API + method, data=urllib.parse.urlencode(data or {}).encode())
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        result = json.loads(response.read().decode())
+    result = http_json(API + method, data, {"Content-Type":"application/json"}, timeout=timeout)
     if not result.get("ok"):
-        raise RuntimeError(f"Telegram API error in {method}")
+        raise RuntimeError("Telegram API error: " + method)
     return result["result"]
 
-def send_text(chat_id, text, reply_markup=None):
-    # Telegram text limit is 4096 characters; split safely between entries.
-    chunks, current = [], ""
-    for line in text.splitlines(keepends=True):
-        if len(current) + len(line) > 3900 and current:
-            chunks.append(current); current = ""
-        current += line
-    if current: chunks.append(current)
-    for chunk in chunks or ["فهرست خالی است."]:
-        data = {"chat_id": chat_id, "text": chunk, "disable_web_page_preview": "true"}
-        if reply_markup and len(chunks) == 1: data["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
-        api("sendMessage", data)
+def db_ready():
+    return bool(DB_URL and DB_KEY)
 
-def fetch_text(name):
-    req = urllib.request.Request(BASE + name, headers={"User-Agent":"AfshinVPNManager/1.0"})
-    with urllib.request.urlopen(req, timeout=40) as response:
-        return response.read(12_000_000).decode("utf-8", "ignore")
+def db(table, method="GET", params=None, payload=None, prefer=None):
+    if not db_ready():
+        raise RuntimeError("Supabase secrets are not configured")
+    query = urllib.parse.urlencode(params or {}, doseq=True)
+    url = f"{DB_URL}/rest/v1/{table}" + (f"?{query}" if query else "")
+    headers = {"apikey":DB_KEY, "Authorization":f"Bearer {DB_KEY}", "Content-Type":"application/json"}
+    if prefer: headers["Prefer"] = prefer
+    return http_json(url, payload, headers, method=method)
 
-def format_config_list(proto=None):
-    raw = fetch_text("configs.txt")
-    rows = [x.strip() for x in raw.splitlines() if x.strip() and (proto is None or x.lower().startswith(proto + "://"))]
-    if not rows: return "فعلاً کانفیگی در این دسته وجود ندارد."
-    title = "همه کانفیگ‌ها" if proto is None else proto.upper()
-    out = [f"🚀✨ {title} ✨🚀", f"📦 تعداد کانفیگ‌ها: {len(rows)}", "━━━━━━━━━━━━━━━━━━", ""]
-    for i, row in enumerate(rows, 1):
-        out.extend(["┏━━━━━━━━━━━━━━━━━━━━", f"┃ 🚀 کانفیگ شماره {i}", "┣━━━━━━━━━━━━━━━━━━━━", f"┃ {row}", "┗━━━━━━━━━━━━━━━━━━━━", ""])
-    return "\n".join(out)
+def send(chat_id, text, markup=None):
+    # Telegram text limit is 4096 characters.
+    if len(text) > 3900:
+        text = text[:3880] + "\n…"
+    data = {"chat_id":chat_id, "text":text, "disable_web_page_preview":True}
+    if markup: data["reply_markup"] = markup
+    api("sendMessage", data)
 
-def format_proxy_list(kind):
-    filename = "mtproto.txt" if kind == "mtproto" else "socks5.txt"
-    raw = fetch_text(filename)
-    rows = [x.strip() for x in raw.splitlines() if x.strip() and not x.startswith("#")]
-    if not rows: return f"فعلاً پروکسی {kind.upper()} در فهرست نیست."
-    title = "MTProto تلگرام" if kind == "mtproto" else "SOCKS5 تلگرام"
-    out = [f"🛰️✨ فهرست {title} ✨🛰️", f"📦 تعداد: {len(rows)}", "━━━━━━━━━━━━━━━━━━", ""]
-    for i, row in enumerate(rows, 1):
-        if kind == "mtproto":
-            link = row if row.startswith("https://t.me/proxy?") else ""
-        else:
-            # Supports host:port and user:pass@host:port.
-            auth, at, endpoint = row.rpartition("@")
-            if not at: endpoint, auth = row, ""
-            host, sep, port = endpoint.rpartition(":")
-            if not sep or not port.isdigit(): continue
-            params = {"server":host.strip("[]"), "port":port}
-            if auth:
-                user, colon, password = auth.partition(":")
-                if colon: params.update({"user":user, "pass":password})
-            link = "https://t.me/socks?" + urllib.parse.urlencode(params)
-        if link:
-            out.extend(["┏━━━━━━━━━━━━━━━━━━━━", f"┃ 🛰️ پروکسی شماره {i}", "┣━━━━━━━━━━━━━━━━━━━━", f"┃ {link}", "┗━━━━━━━━━━━━━━━━━━━━", ""])
-    return "\n".join(out) if len(out) > 3 else "هیچ لینک معتبر قابل نمایشی در فهرست پیدا نشد."
+def answer_callback(callback_id, text=""):
+    api("answerCallbackQuery", {"callback_query_id":callback_id, "text":text})
 
-def handle(message):
-    chat = str(message.get("chat", {}).get("id", ""))
-    if chat != ALLOWED_CHAT:
-        print(f"Ignored Telegram message from chat_id={chat}; configured chat_id={ALLOWED_CHAT}")
-        return
-    command = (message.get("text") or "").strip().lower().split("@", 1)[0]
-    buttons = {
-        "📡 همه کانفیگ‌ها": "/all", "🧩 vless": "/vless",
-        "💠 vmess": "/vmess", "🛡 trojan": "/trojan",
-        "🔷 shadowsocks": "/ss", "🚀 mtproto": "/mtproto",
-        "🌐 socks5": "/socks", "⚡ همه پروکسی‌ها": "/proxy",
-        "📊 وضعیت": "/status", "ℹ️ راهنما": "/help"
-    }
-    command = buttons.get(command, command)
-    if command in ("/start", "/help"):
-        keyboard = {"keyboard": [
-            [{"text":"📡 همه کانفیگ‌ها"}, {"text":"⚡ همه پروکسی‌ها"}],
-            [{"text":"🧩 VLESS"}, {"text":"💠 VMESS"}, {"text":"🛡 TROJAN"}],
-            [{"text":"🔷 Shadowsocks"}, {"text":"🚀 MTProto"}, {"text":"🌐 SOCKS5"}],
-            [{"text":"📊 وضعیت"}, {"text":"ℹ️ راهنما"}]
-        ], "resize_keyboard": True, "is_persistent": True}
-        send_text(chat, "╔══════════════════════════╗\n║   🌟 Afshin VPN Manager 🤖   ║\n╚══════════════════════════╝\n\n🚀 کانفیگ‌ها و پروکسی‌های تازه\n👇 از دکمه‌های پایین یا فهرست دستورات استفاده کن.\n\n🔐 پروکسی‌ها عمومی‌اند؛ برای اطلاعات حساس استفاده نکن.", keyboard)
-    elif command == "/all": send_text(chat, format_config_list())
-    elif command in ("/vless", "/vmess", "/trojan", "/ss", "/ssr", "/hy2", "/tuic"):
-        send_text(chat, format_config_list(command[1:]))
-    elif command == "/mtproto": send_text(chat, format_proxy_list("mtproto"))
-    elif command == "/socks": send_text(chat, format_proxy_list("socks5"))
-    elif command == "/proxy":
-        send_text(chat, format_proxy_list("mtproto") + "\n\n" + format_proxy_list("socks5"))
-    elif command == "/status":
-        send_text(chat, fetch_text("status.txt") + "\n\n" + fetch_text("proxy_status.txt"))
-    else: send_text(chat, "دستور رو نشناختم. /help رو بفرست.")
+def menu():
+    return {"keyboard":[
+        [{"text":"👤 حساب کاربری من"},{"text":"🛒 فروشگاه"}],
+        [{"text":"📦 خریدهای من"},{"text":"📡 اشتراک‌های فعال"}],
+        [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}]
+    ],"resize_keyboard":True,"is_persistent":True}
+
+def profile_for(user):
+    tid = str(user["id"])
+    rows = db("profiles", params={"telegram_id":f"eq.{tid}","select":"*","limit":"1"})
+    if rows:
+        patch = {"first_name":user.get("first_name",""),"last_name":user.get("last_name",""),"username":user.get("username")}
+        db("profiles", "PATCH", {"telegram_id":f"eq.{tid}"}, patch, "return=minimal")
+        return rows[0]
+    payload = {"telegram_id":tid,"first_name":user.get("first_name",""),"last_name":user.get("last_name",""),"username":user.get("username")}
+    rows = db("profiles","POST",{"on_conflict":"telegram_id"},payload,"resolution=merge-duplicates,return=representation")
+    return rows[0] if rows else payload
+
+def fmt_date(value):
+    if not value: return "نامشخص"
+    try: return datetime.fromisoformat(value.replace("Z","+00:00")).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    except Exception: return str(value)
+
+def account(chat, user):
+    p = profile_for(user)
+    orders = db("orders",params={"telegram_id":f"eq.{user['id']}","select":"id,status,created_at","order":"created_at.desc","limit":"100"})
+    active = db("subscriptions",params={"telegram_id":f"eq.{user['id']}","status":"eq.active","select":"id","limit":"100"})
+    name = " ".join(x for x in [user.get("first_name"),user.get("last_name")] if x) or "کاربر تلگرام"
+    send(chat, f"👤 حساب کاربری شما\n━━━━━━━━━━━━━━\nنام: {name}\nشناسه تلگرام: {user['id']}\nنام کاربری: @{user.get('username') or 'ندارد'}\nتاریخ عضویت: {fmt_date(p.get('created_at'))}\nتعداد خریدها: {len(orders)}\nاشتراک‌های فعال: {len(active)}", menu())
+
+def shop(chat):
+    products = db("products",params={"active":"eq.true","select":"id,name,service_type,price,volume_gb,duration_days","order":"created_at.desc"})
+    if not products:
+        send(chat,"🛒 فروشگاه فعلاً محصول فعالی ندارد. بعداً دوباره سر بزن.",menu()); return
+    for p in products[:20]:
+        text = f"📦 {p['name']}\nنوع: {p.get('service_type','VPN')}\nحجم: {p.get('volume_gb') or 'نامحدود'} GB\nمدت: {p.get('duration_days') or 'نامحدود'} روز\nقیمت: {p.get('price',0)}"
+        markup={"inline_keyboard":[[{"text":"🛍 درخواست خرید","callback_data":f"buy:{p['id']}"}]]}
+        send(chat,text,markup)
+
+def my_orders(chat, user):
+    rows=db("orders",params={"telegram_id":f"eq.{user['id']}","select":"id,product_name,price,status,created_at","order":"created_at.desc","limit":"20"})
+    if not rows: send(chat,"هنوز خریدی ثبت نکرده‌ای.",menu()); return
+    labels={"pending":"در انتظار تأیید","approved":"تأیید شده","rejected":"رد شده","cancelled":"لغو شده"}
+    lines=["📦 تاریخچه خریدهای شما","━━━━━━━━━━━━━━"]
+    for r in rows:
+        lines.append(f"#{r['id']} | {r.get('product_name') or 'اشتراک'}\nمبلغ: {r.get('price',0)} | وضعیت: {labels.get(r.get('status'),r.get('status'))}\n{fmt_date(r.get('created_at'))}")
+    send(chat,"\n\n".join(lines),menu())
+
+def subscriptions(chat,user):
+    rows=db("subscriptions",params={"telegram_id":f"eq.{user['id']}","select":"*","order":"created_at.desc","limit":"30"})
+    if not rows: send(chat,"📡 هنوز اشتراک اختصاصی برای حسابت ثبت نشده است.",menu()); return
+    lines=["📡 اشتراک‌های شما","━━━━━━━━━━━━━━"]
+    for s in rows:
+        total=s.get("total_gb")
+        used=float(s.get("used_gb") or 0)
+        left=max(0,float(total)-used) if total is not None else None
+        lines.append(f"سرویس: {s.get('service_type','VPN')} | وضعیت: {s.get('status')}\nحجم: {left:.2f} از {float(total):.2f} GB باقی‌مانده" if left is not None else f"سرویس: {s.get('service_type','VPN')} | حجم نامحدود\nوضعیت: {s.get('status')}")
+        lines.append(f"شروع: {fmt_date(s.get('starts_at'))}\nانقضا: {fmt_date(s.get('expires_at'))}")
+        if s.get("config_text"): lines.append("کانفیگ:\n"+s["config_text"][:1200])
+        lines.append("━━━━━━━━━━━━━━")
+    send(chat,"\n".join(lines),menu())
+
+def request_purchase(chat,user,product_id):
+    products=db("products",params={"id":f"eq.{product_id}","active":"eq.true","select":"*","limit":"1"})
+    if not products: send(chat,"این محصول دیگر در دسترس نیست."); return
+    p=products[0]
+    payload={"telegram_id":str(user["id"]),"product_id":p["id"],"product_name":p["name"],"price":p.get("price",0),"status":"pending"}
+    rows=db("orders","POST",payload=payload,prefer="return=representation")
+    order=rows[0]
+    send(chat,f"✅ درخواست خرید شما ثبت شد.\nشماره سفارش: #{order['id']}\nمحصول: {p['name']}\nمبلغ: {p.get('price',0)}\n\nپس از بررسی و تأیید مدیریت، اشتراک به حسابت اضافه می‌شود.",menu())
+    if ADMIN_ID:
+        uname="@"+user.get("username") if user.get("username") else str(user["id"])
+        send(ADMIN_ID,f"🛒 سفارش جدید #{order['id']}\nکاربر: {uname} ({user['id']})\nمحصول: {p['name']}\nمبلغ: {p.get('price',0)}\nبرای بررسی: /admin")
+
+def admin_panel(chat):
+    pending=db("orders",params={"status":"eq.pending","select":"id,telegram_id,product_name,price,created_at","order":"created_at.asc","limit":"30"})
+    products=db("products",params={"select":"id,name,active","order":"created_at.desc","limit":"30"})
+    lines=["🔐 پنل مدیریت","━━━━━━━━━━━━━━",f"سفارش‌های در انتظار: {len(pending)}"]
+    for o in pending: lines.append(f"#{o['id']} | کاربر {o['telegram_id']} | {o['product_name']} | {o['price']}")
+    lines += ["","محصولات:"]
+    for p in products: lines.append(f"#{p['id']} {p['name']} | فعال: {p['active']}")
+    lines += ["","دستورات مدیریت:","/addproduct نام|نوع|قیمت|حجمGB|روز","/addstock شناسه_محصول|متن_کانفیگ","/approve شناسه_سفارش","/reject شناسه_سفارش","/setusage شناسه_اشتراک|حجم_مصرفیGB"]
+    send(chat,"\n".join(lines))
+
+def admin_command(chat, text):
+    if str(chat)!=ADMIN_ID:
+        send(chat,"⛔ دسترسی مدیریت ندارید."); return
+    cmd,_,arg=text.partition(" ")
+    if cmd=="/admin": admin_panel(chat); return
+    if cmd=="/addproduct":
+        parts=arg.split("|")
+        if len(parts)!=5: send(chat,"فرمت: /addproduct نام|نوع|قیمت|حجمGB|روز"); return
+        name,kind,price,volume,days=parts
+        row={"name":name.strip(),"service_type":kind.strip(),"price":int(price),"volume_gb":None if volume.strip().lower()=="unlimited" else float(volume),"duration_days":None if days.strip().lower()=="unlimited" else int(days),"active":True}
+        db("products","POST",payload=row,prefer="return=representation")
+        send(chat,"✅ محصول ساخته شد."); return
+    if cmd=="/addstock":
+        parts=arg.split("|",1)
+        if len(parts)!=2: send(chat,"فرمت: /addstock شناسه_محصول|متن_کانفیگ"); return
+        db("inventory","POST",payload={"product_id":int(parts[0]),"config_text":parts[1].strip(),"status":"available"},prefer="return=minimal")
+        send(chat,"✅ کانفیگ به موجودی محصول اضافه شد."); return
+    if cmd in ("/approve","/reject"):
+        oid=int(arg.strip())
+        orders=db("orders",params={"id":f"eq.{oid}","select":"*","limit":"1"})
+        if not orders: send(chat,"سفارش پیدا نشد."); return
+        order=orders[0]
+        if cmd=="/reject":
+            db("orders","PATCH",{"id":f"eq.{oid}","status":"eq.pending"},{"status":"rejected"},"return=minimal")
+            send(order["telegram_id"],f"❌ سفارش #{oid} تأیید نشد."); send(chat,"سفارش رد شد."); return
+        stock=db("inventory",params={"product_id":f"eq.{order['product_id']}","status":"eq.available","select":"*","order":"id.asc","limit":"1"})
+        if not stock: send(chat,"⛔ برای این محصول کانفیگ موجود نیست. ابتدا /addstock بزن."); return
+        product=db("products",params={"id":f"eq.{order['product_id']}","select":"*","limit":"1"})[0]
+        item=stock[0]
+        # Mark stock first to prevent accidental double assignment.
+        db("inventory","PATCH",{"id":f"eq.{item['id']}","status":"eq.available"},{"status":"assigned","assigned_to":order["telegram_id"]},"return=minimal")
+        expiry=None
+        if product.get("duration_days"):
+            from datetime import timedelta
+            expiry=(datetime.now(timezone.utc)+timedelta(days=int(product["duration_days"]))).isoformat()
+        sub={"telegram_id":order["telegram_id"],"order_id":oid,"service_type":product.get("service_type","VPN"),"total_gb":product.get("volume_gb"),"used_gb":0,"starts_at":datetime.now(timezone.utc).isoformat(),"expires_at":expiry,"status":"active","config_text":item["config_text"]}
+        db("subscriptions","POST",payload=sub,prefer="return=minimal")
+        db("orders","PATCH",{"id":f"eq.{oid}","status":"eq.pending"},{"status":"approved"},"return=minimal")
+        send(order["telegram_id"],f"🎉 سفارش #{oid} تأیید شد!\n\nاشتراک شما فعال شد.\nنوع: {sub['service_type']}\nحجم: {product.get('volume_gb') or 'نامحدود'} GB\nمدت: {product.get('duration_days') or 'نامحدود'} روز\n\nکانفیگ:\n{item['config_text']}",menu())
+        send(chat,"✅ سفارش تأیید و کانفیگ ارسال شد."); return
+    if cmd=="/setusage":
+        parts=arg.split("|")
+        if len(parts)!=2: send(chat,"فرمت: /setusage شناسه_اشتراک|حجم_مصرفیGB"); return
+        db("subscriptions","PATCH",{"id":f"eq.{int(parts[0])}"},{"used_gb":float(parts[1])},"return=minimal")
+        send(chat,"✅ میزان مصرف به‌روزرسانی شد."); return
+    send(chat,"دستور مدیریت نامعتبر است. /admin")
+
+def handle_message(message):
+    chat=str(message.get("chat",{}).get("id",""))
+    user=message.get("from",{})
+    text=(message.get("text") or "").strip()
+    if not text: return
+    if text.startswith(("/admin","/addproduct","/addstock","/approve","/reject","/setusage")):
+        admin_command(chat,text); return
+    if text=="/start":
+        profile_for(user)
+        send(chat,"🌟 به Afshin VPN Manager خوش آمدی!\nحساب کاربری اختصاصی شما ساخته شد. از منوی زیر استفاده کن.",menu()); return
+    # Ensure every user has a profile before using account features.
+    profile_for(user)
+    normalized=text.lower()
+    if normalized in ("👤 حساب کاربری من","/me","/account"): account(chat,user)
+    elif normalized in ("🛒 فروشگاه","/shop"): shop(chat)
+    elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
+    elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
+    elif normalized in ("📊 حجم و زمان باقی‌مانده","/usage"): subscriptions(chat,user)
+    elif normalized in ("📞 پشتیبانی","/support"): send(chat,"برای پشتیبانی به مدیر ربات پیام بده.",menu())
+    elif normalized in ("/help","راهنما"): send(chat,"از منوی پایین برای حساب، فروشگاه و اشتراک‌ها استفاده کن.",menu())
+    else: send(chat,"از دکمه‌های منو استفاده کن یا /start را بزن.",menu())
+
+def handle_callback(query):
+    data=query.get("data","")
+    msg=query.get("message",{})
+    chat=str(msg.get("chat",{}).get("id",""))
+    user=query.get("from",{})
+    try:
+        if data.startswith("buy:"):
+            request_purchase(chat,user,int(data.split(":",1)[1]))
+            answer_callback(query["id"],"درخواست خرید ثبت شد")
+        else: answer_callback(query["id"],"درخواست نامعتبر")
+    except Exception as exc:
+        answer_callback(query["id"],"خطا در ثبت درخواست")
+        print(f"Callback failed: {type(exc).__name__}: {exc}")
 
 def main():
     if not TOKEN: raise SystemExit("TELEGRAM_BOT_TOKEN is missing.")
-    me = api("getMe", timeout=20)
-    print("Telegram bot authenticated as @" + me.get("username", "unknown"))
-    commands = [
-        {"command":"start","description":"🏠 شروع و نمایش منوی اصلی"},
-        {"command":"help","description":"ℹ️ راهنمای ربات و دستورات"},
-        {"command":"all","description":"📡 دریافت همه کانفیگ‌ها"},
-        {"command":"vless","description":"🧩 کانفیگ‌های VLESS"},
-        {"command":"vmess","description":"💠 کانفیگ‌های VMESS"},
-        {"command":"trojan","description":"🛡 کانفیگ‌های TROJAN"},
-        {"command":"ss","description":"🔷 کانفیگ‌های Shadowsocks"},
-        {"command":"ssr","description":"🔹 کانفیگ‌های ShadowsocksR"},
-        {"command":"hy2","description":"⚡ کانفیگ‌های Hysteria2"},
-        {"command":"tuic","description":"🚀 کانفیگ‌های TUIC"},
-        {"command":"mtproto","description":"📲 پروکسی‌های MTProto تلگرام"},
-        {"command":"socks","description":"🌐 پروکسی‌های SOCKS5"},
-        {"command":"proxy","description":"🛰️ همه پروکسی‌ها"},
-        {"command":"status","description":"📊 وضعیت به‌روزرسانی فهرست‌ها"}
+    if not db_ready(): raise SystemExit("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY secrets are required.")
+    me=api("getMe",timeout=20)
+    print("Authenticated as @"+me.get("username","unknown"))
+    commands=[
+      {"command":"start","description":"شروع و ساخت حساب کاربری"},
+      {"command":"shop","description":"فروشگاه اشتراک‌ها"},
+      {"command":"me","description":"حساب کاربری من"},
+      {"command":"orders","description":"خریدهای من"},
+      {"command":"subscriptions","description":"اشتراک‌های فعال"},
+      {"command":"usage","description":"حجم و زمان باقی‌مانده"},
+      {"command":"admin","description":"پنل مدیریت"}
     ]
-    api("setMyCommands", {"commands": json.dumps(commands, ensure_ascii=False), "language_code":"fa"})
-    print("Telegram command menu registered.")
-    offset = int(OFFSET_FILE.read_text().strip()) if OFFSET_FILE.exists() and OFFSET_FILE.read_text().strip().isdigit() else 0
-    deadline = time.monotonic() + 230
-    while time.monotonic() < deadline:
-        updates = api("getUpdates", {"offset":offset,"timeout":20,"allowed_updates":json.dumps(["message"])}, timeout=30)
+    api("setMyCommands",{"commands":json.dumps(commands,ensure_ascii=False),"language_code":"fa"})
+    offset=int(OFFSET_FILE.read_text().strip()) if OFFSET_FILE.exists() and OFFSET_FILE.read_text().strip().isdigit() else 0
+    deadline=time.monotonic()+230
+    while time.monotonic()<deadline:
+        updates=api("getUpdates",{"offset":offset,"timeout":20,"allowed_updates":json.dumps(["message","callback_query"])},timeout=30)
         for update in updates:
-            offset = max(offset, int(update["update_id"]) + 1)
-            try: handle(update.get("message", {}))
+            offset=max(offset,int(update["update_id"])+1)
+            try:
+                if "message" in update: handle_message(update["message"])
+                elif "callback_query" in update: handle_callback(update["callback_query"])
             except Exception as exc:
-                msg = update.get("message", {}); chat = str(msg.get("chat", {}).get("id", ""))
-                if chat == ALLOWED_CHAT:
-                    try: send_text(chat, "در دریافت فهرست خطایی پیش اومد. چند دقیقه دیگه دوباره امتحان کن.")
+                print(f"Update failed: {type(exc).__name__}: {exc}")
+                target=update.get("message",{}).get("chat",{}).get("id")
+                if target:
+                    try: send(str(target),"خطایی رخ داد. کمی بعد دوباره تلاش کن.")
                     except Exception: pass
-                print(f"Update processing failed: {type(exc).__name__}: {exc}")
-        OFFSET_FILE.write_text(str(offset) + "\n", encoding="ascii")
+        OFFSET_FILE.write_text(str(offset)+"\n",encoding="ascii")
 
-if __name__ == "__main__": main()
+if __name__=="__main__": main()
