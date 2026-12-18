@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Afshin VPN Manager: public Telegram accounts, shop and subscription dashboard."""
-import json, os, time, urllib.parse, urllib.request, urllib.error
+import json, os, time, urllib.parse, urllib.request, urllib.error, hashlib, secrets, hmac
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -91,6 +91,70 @@ def proxy_menu(chat):
 def save_user_state():
     STATE_FILE.write_text(json.dumps(USER_STATE, ensure_ascii=False, separators=(",",":")), encoding="utf-8")
 
+def password_hash(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 240000).hex()
+    return salt, digest
+
+def verify_admin_password(password, salt, expected):
+    _, actual = password_hash(password, salt)
+    return hmac.compare_digest(actual, expected)
+
+def is_admin(chat):
+    if str(chat) == ADMIN_ID:
+        return True
+    state = USER_STATE.get(str(chat), {})
+    return float(state.get("admin_session_until", 0) or 0) > time.time()
+
+def begin_admin_login(chat):
+    state = USER_STATE.setdefault(str(chat), {})
+    state["admin_login_step"] = "username"
+    state.pop("admin_login_username", None)
+    save_user_state()
+    send(chat, "🔐 ورود مدیران\nنام کاربری مدیر را وارد کن:")
+
+def finish_admin_login(chat, username, password):
+    try:
+        rows = db("admin_accounts", params={"username":f"eq.{username}", "active":"eq.true", "select":"username,telegram_id,password_salt,password_hash", "limit":"1"})
+        if not rows or str(rows[0].get("telegram_id")) != str(chat):
+            return False
+        row = rows[0]
+        return verify_admin_password(password, row.get("password_salt",""), row.get("password_hash",""))
+    except Exception as exc:
+        print(f"Admin login failed: {type(exc).__name__}: {exc}", flush=True)
+        return False
+
+def admin_login_message(chat, text, message_id=None):
+    state = USER_STATE.setdefault(str(chat), {})
+    step = state.get("admin_login_step")
+    if not step:
+        return False
+    if step == "username":
+        if not text or len(text) > 64 or "|" in text:
+            send(chat, "نام کاربری معتبر نیست. دوباره وارد کن:")
+            return True
+        state["admin_login_username"] = text.strip()
+        state["admin_login_step"] = "password"
+        save_user_state()
+        send(chat, "حالا رمز عبور مدیر را وارد کن. پیام رمز بلافاصله برای حذف ارسال می‌شود.")
+        return True
+    if message_id:
+        try: api("deleteMessage", {"chat_id":chat, "message_id":message_id}, timeout=10)
+        except Exception: pass
+    username = state.get("admin_login_username", "")
+    state.pop("admin_login_step", None)
+    state.pop("admin_login_username", None)
+    if finish_admin_login(chat, username, text):
+        state["admin_session_until"] = time.time() + 8 * 60 * 60
+        save_user_state()
+        send(chat, "✅ ورود مدیر با موفقیت انجام شد. دسترسی مدیریت تا ۸ ساعت فعال است.", menu())
+        admin_panel(chat)
+    else:
+        state.pop("admin_session_until", None)
+        save_user_state()
+        send(chat, "⛔ نام کاربری یا رمز عبور اشتباه است، یا این حساب برای شناسه تلگرام شما ثبت نشده.", menu())
+    return True
+
 def send_batch(chat, user_id, kind):
     # Separate cursor, cooldown and sent-history for each user's exact feed.
     user_state = USER_STATE.setdefault(str(user_id), {})
@@ -147,7 +211,7 @@ def menu():
         [{"text":"👤 حساب کاربری من"},{"text":"🛒 فروشگاه"}],
         [{"text":"📦 خریدهای من"},{"text":"📡 اشتراک‌های فعال"}],
         [{"text":"📥 دریافت کانفیگ"},{"text":"🛰 پروکسی تلگرام"}],
-        [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}]
+        [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}],\n        [{"text":"🔐 ورود مدیران"}]
     ],"resize_keyboard":True,"is_persistent":True}
 
 def profile_for(user):
@@ -305,13 +369,38 @@ def admin_panel(chat):
     send(chat,"\n".join(lines))
 
 def admin_command(chat, text):
-    if str(chat)!=ADMIN_ID:
-        send(chat,"⛔ دسترسی مدیریت ندارید."); return
+    if not is_admin(chat):
+        send(chat,"⛔ ابتدا از گزینه «🔐 ورود مدیران» وارد حساب مدیریت شو."); return
     if not db_ready():
         send(chat,"⚠️ پایگاه داده هنوز وصل نیست؛ دستورات مدیریت فروش و اشتراک موقتاً غیرفعال‌اند.")
         return
     cmd,_,arg=text.partition(" ")
     if cmd=="/admin": admin_panel(chat); return
+    if cmd=="/adminadd":
+        if str(chat) != ADMIN_ID:
+            send(chat, "⛔ فقط مدیر اصلی می‌تواند مدیر جدید تعریف کند."); return
+        parts=arg.split("|")
+        if len(parts)!=3 or not all(x.strip() for x in parts):
+            send(chat, "فرمت: /adminadd نام_کاربری|رمز_عبور|شناسه_تلگرام"); return
+        username,password,telegram_id=[x.strip() for x in parts]
+        if len(password)<10 or not telegram_id.isdigit():
+            send(chat, "رمز باید حداقل ۱۰ کاراکتر و شناسه تلگرام عددی باشد."); return
+        salt,digest=password_hash(password)
+        try:
+            db("admin_accounts","POST",payload={"username":username,"telegram_id":telegram_id,"password_salt":salt,"password_hash":digest,"active":True},prefer="resolution=merge-duplicates,return=minimal")
+            send(chat, "✅ حساب مدیر ساخته شد. رمز به‌صورت هش ذخیره شده است.")
+        except Exception as exc:
+            print(f"Admin account creation failed: {type(exc).__name__}: {exc}", flush=True)
+            send(chat, "⚠️ ساخت حساب مدیر انجام نشد. جدول admin_accounts و یکتا بودن نام کاربری/شناسه را بررسی کن.")
+        return
+    if cmd=="/adminremove":
+        if str(chat) != ADMIN_ID:
+            send(chat, "⛔ فقط مدیر اصلی می‌تواند مدیر حذف کند."); return
+        username=arg.strip()
+        if not username:
+            send(chat, "فرمت: /adminremove نام_کاربری"); return
+        db("admin_accounts","PATCH",{"username":f"eq.{username}"},{"active":False},"return=minimal")
+        send(chat, "✅ دسترسی این مدیر غیرفعال شد."); return
     if cmd=="/stats": admin_stats(chat); return
     if cmd=="/user":
         admin_user_report(chat, arg); return
@@ -362,6 +451,8 @@ def handle_message(message):
     user=message.get("from",{})
     text=(message.get("text") or "").strip()
     if not text: return
+    if admin_login_message(chat, text, message.get("message_id")):
+        return
     if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage")):
         admin_command(chat,text); return
     if text=="/start":
@@ -396,6 +487,10 @@ def handle_callback(query):
     chat=str(msg.get("chat",{}).get("id",""))
     user=query.get("from",{})
     try:
+        if data == "admin:login":
+            begin_admin_login(chat)
+            answer_callback(query["id"], "فرم ورود مدیر باز شد")
+            return
         if data.startswith("get:"):
             kind=data.split(":",1)[1]
             if kind not in ("configs","mtproto","socks5"):
@@ -442,6 +537,8 @@ def main():
       {"command":"subscriptions","description":"اشتراک‌های فعال"},
       {"command":"usage","description":"حجم و زمان باقی‌مانده"},
       {"command":"admin","description":"پنل مدیریت"},
+      {"command":"adminadd","description":"افزودن حساب مدیر (مدیر اصلی)"},
+      {"command":"adminremove","description":"حذف دسترسی مدیر (مدیر اصلی)"},
       {"command":"stats","description":"گزارش آماری مدیریت"},
       {"command":"user","description":"گزارش فعالیت یک کاربر"}
     ]
