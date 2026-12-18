@@ -91,7 +91,7 @@ def handle(message):
             [{"text":"🔷 Shadowsocks"}, {"text":"🚀 MTProto"}, {"text":"🌐 SOCKS5"}],
             [{"text":"📊 وضعیت"}, {"text":"ℹ️ راهنما"}]
         ], "resize_keyboard": True, "is_persistent": True}
-        send_text(chat, "╔══════════════════════════╗\\n║   🌟 Afshin VPN Manager 🤖   ║\\n╚══════════════════════════╝\\n\\n🚀 کانفیگ‌ها و پروکسی‌های تازه\\n👇 از دکمه‌های پایین یا فهرست دستورات استفاده کن.\\n\\n🔐 پروکسی‌ها عمومی‌اند؛ برای اطلاعات حساس استفاده نکن.", keyboard)
+        send_text(chat, "╔══════════════════════════╗\n║   🌟 Afshin VPN Manager 🤖   ║\n╚══════════════════════════╝\n\n🚀 کانفیگ‌ها و پروکسی‌های تازه\n👇 از دکمه‌های پایین یا فهرست دستورات استفاده کن.\n\n🔐 پروکسی‌ها عمومی‌اند؛ برای اطلاعات حساس استفاده نکن.", keyboard)
     elif command == "/all": send_text(chat, format_config_list())
     elif command in ("/vless", "/vmess", "/trojan", "/ss", "/ssr", "/hy2", "/tuic"):
         send_text(chat, format_config_list(command[1:]))
