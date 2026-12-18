@@ -45,16 +45,22 @@ security definer
 set search_path = public
 as $$
 declare t public.wallet_topups%rowtype;
+declare token_amount bigint;
 begin
   update wallet_topups set status='approved', reviewed_at=now()
   where id=p_topup_id and status='pending'
   returning * into t;
-  if not found then return jsonb_build_object('ok',false,'reason','not_pending'); end if;
-  insert into wallets(telegram_id,balance) values(t.telegram_id,t.amount)
+  if not found then return jsonb_build_object('ok',false); end if;
+  if mod(t.amount,1000) <> 0 then
+    update wallet_topups set status='pending', reviewed_at=null where id=t.id;
+    return jsonb_build_object('ok',false,'error','amount_must_be_multiple_of_1000');
+  end if;
+  token_amount := t.amount / 1000;
+  insert into wallets(telegram_id,balance) values(t.telegram_id,token_amount)
   on conflict(telegram_id) do update set balance=wallets.balance+excluded.balance, updated_at=now();
   insert into wallet_transactions(telegram_id,amount,kind,description,reference_id)
-  values(t.telegram_id,t.amount,'topup','شارژ کیف پول',t.id);
-  return jsonb_build_object('ok',true,'telegram_id',t.telegram_id,'amount',t.amount);
+  values(t.telegram_id,token_amount,'topup','شارژ کیف پول به توکن',t.id);
+  return jsonb_build_object('ok',true,'telegram_id',t.telegram_id,'amount',t.amount,'tokens',token_amount);
 end;
 $$;
 revoke all on function public.approve_wallet_topup(bigint) from public, anon, authenticated;
