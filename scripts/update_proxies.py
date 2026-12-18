@@ -36,7 +36,7 @@ for src in SOCKS_SOURCES:
  try:
   for line in read(src).splitlines():
    line=line.strip().replace("socks5://","").replace("socks5h://","")
-   if line and not line.startswith("#") and re.fullmatch(r"(?:(?:[^:@\\s]+):(?:[^@\\s]+)@)?(?:[A-Za-z0-9.-]+|\\[[0-9a-fA-F:]+\\]):[0-9]{1,5}",line):
+   if line and not line.startswith("#") and re.fullmatch(r"(?:(?:[^:@\s]+):(?:[^@\s]+)@)?(?:[A-Za-z0-9.-]+|\[[0-9a-fA-F:]+\]):[0-9]{1,5}",line):
     if line not in socks: socks.append(line)
  except Exception as e: errors.append(f"SOCKS5 {src}: {type(e).__name__}")
 if not mt and not socks: raise SystemExit("No proxy entries collected; keeping previous lists.")
