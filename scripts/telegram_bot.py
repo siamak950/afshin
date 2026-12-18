@@ -11,6 +11,13 @@ DB_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 API = f"https://api.telegram.org/bot{TOKEN}/"
 BASE = "https://raw.githubusercontent.com/siamak950/afshin/master/"
 OFFSET_FILE = Path("bot_offset.txt")
+STATE_FILE = Path("bot_state.json")
+BATCH_SIZE = 10
+COOLDOWN_SECONDS = 600
+try:
+    USER_STATE = json.loads(STATE_FILE.read_text(encoding="utf-8")) if STATE_FILE.exists() else {}
+except Exception:
+    USER_STATE = {}
 
 def http_json(url, data=None, headers=None, method=None, timeout=35):
     body = None if data is None else json.dumps(data, ensure_ascii=False).encode()
@@ -57,18 +64,51 @@ def send_document(chat_id, filename, caption):
     api("sendDocument", {"chat_id":chat_id, "document":url, "caption":caption})
 
 def config_menu(chat):
-    markup={"inline_keyboard":[
-        [{"text":"📄 کانفیگ متنی","callback_data":"file:configs.txt"},
-         {"text":"🔤 کانفیگ Base64","callback_data":"file:configs_base64.txt"}]
-    ]}
-    send(chat,"📥 دریافت کانفیگ‌های V2Ray / Xray\nفهرست به‌صورت خودکار هر ۸ ساعت به‌روزرسانی می‌شود.",markup)
+    markup={"inline_keyboard":[[{"text":"📥 دریافت ۱۰ کانفیگ","callback_data":"get:configs"}]]}
+    send(chat,"📥 با هر بار دریافت، ۱۰ کانفیگ برایت ارسال می‌شود. برای دریافت بسته بعدی باید ۱۰ دقیقه صبر کنی. فهرست اصلی هر ۸ ساعت به‌روزرسانی می‌شود.",markup)
 
 def proxy_menu(chat):
     markup={"inline_keyboard":[
-        [{"text":"🛰 پروکسی MTProto تلگرام","callback_data":"file:mtproto.txt"}],
-        [{"text":"🔌 پروکسی SOCKS5","callback_data":"file:socks5.txt"}]
+        [{"text":"🛰 دریافت ۱۰ پروکسی MTProto","callback_data":"get:mtproto"}],
+        [{"text":"🔌 دریافت ۱۰ پروکسی SOCKS5","callback_data":"get:socks5"}]
     ]}
-    send(chat,"🛰 دریافت پروکسی‌های تلگرام\nفهرست به‌صورت خودکار هر ۸ ساعت به‌روزرسانی می‌شود.",markup)
+    send(chat,"🛰 یکی از انواع پروکسی را انتخاب کن. هر ۱۰ دقیقه می‌توانی یک بسته ۱۰تایی دریافت کنی. فهرست اصلی هر ۸ ساعت به‌روزرسانی می‌شود.",markup)
+def save_user_state():
+    STATE_FILE.write_text(json.dumps(USER_STATE, ensure_ascii=False, separators=(",",":")), encoding="utf-8")
+
+def send_batch(chat, user_id, kind):
+    group = "configs" if kind == "configs" else "proxies"
+    user_state = USER_STATE.setdefault(str(user_id), {})
+    entry = user_state.setdefault(group, {"last": 0, "index": 0})
+    now = time.time()
+    remaining = COOLDOWN_SECONDS - (now - float(entry.get("last", 0)))
+    if remaining > 0:
+        mins = max(1, int((remaining + 59) // 60))
+        return f"⏳ برای دریافت بسته بعدی {mins} دقیقه دیگر صبر کن."
+    filename = {"configs":"configs.txt", "mtproto":"mtproto.txt", "socks5":"socks5.txt"}[kind]
+    path = Path(filename)
+    if not path.exists():
+        return "⚠️ فایل فهرست هنوز آماده نیست. کمی بعد دوباره امتحان کن."
+    lines = [x.strip() for x in path.read_text(encoding="utf-8", errors="ignore").splitlines() if x.strip() and not x.lstrip().startswith("#")]
+    if not lines:
+        return "⚠️ فعلاً موردی در این فهرست وجود ندارد. بعداً دوباره امتحان کن."
+    start = int(entry.get("index", 0)) % len(lines)
+    batch = [lines[(start+i) % len(lines)] for i in range(min(BATCH_SIZE, len(lines)))]
+    title = {"configs":"📥 ۱۰ کانفیگ V2Ray / Xray", "mtproto":"🛰 ۱۰ پروکسی MTProto", "socks5":"🔌 ۱۰ پروکسی SOCKS5"}[kind]
+    chunks, current = [], title + "\n━━━━━━━━━━━━━━\n"
+    for i, line in enumerate(batch, 1):
+        item = f"{i}. {line}\n"
+        if len(current) + len(item) > 3700 and len(current) > len(title) + 20:
+            chunks.append(current.rstrip())
+            current = title + " (ادامه)\n━━━━━━━━━━━━━━\n"
+        current += item
+    chunks.append(current.rstrip())
+    for chunk in chunks:
+        send(chat, chunk)
+    entry["last"] = now
+    entry["index"] = (start + len(batch)) % len(lines)
+    save_user_state()
+    return f"✅ {len(batch)} مورد ارسال شد. بسته بعدی ۱۰ دقیقه دیگر در دسترس است."
 
 def menu():
     return {"keyboard":[
@@ -250,6 +290,13 @@ def handle_callback(query):
     chat=str(msg.get("chat",{}).get("id",""))
     user=query.get("from",{})
     try:
+        if data.startswith("get:"):
+            kind=data.split(":",1)[1]
+            if kind not in ("configs","mtproto","socks5"):
+                answer_callback(query["id"],"درخواست نامعتبر"); return
+            result=send_batch(chat,user.get("id"),kind)
+            answer_callback(query["id"],result[:190])
+            return
         if data.startswith("file:"):
             filename=data.split(":",1)[1]
             allowed={"configs.txt","configs_base64.txt","mtproto.txt","socks5.txt"}
@@ -303,5 +350,6 @@ def main():
                     try: send(str(target),"خطایی رخ داد. کمی بعد دوباره تلاش کن.")
                     except Exception: pass
         OFFSET_FILE.write_text(str(offset)+"\n",encoding="ascii")
+        save_user_state()
 
 if __name__=="__main__": main()
