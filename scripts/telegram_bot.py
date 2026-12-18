@@ -112,11 +112,61 @@ def is_admin(chat):
         return False
 
 def begin_admin_login(chat):
+    markup = {"inline_keyboard":[
+        [{"text":"🔑 ورود با حساب مدیر","callback_data":"admin:login"}],
+        [{"text":"📝 ثبت‌نام مدیر جدید","callback_data":"admin:register"}]
+    ]}
+    send(chat, "🔐 بخش مدیران\nاگر قبلاً حساب داری وارد شو؛ در غیر این صورت درخواست ثبت‌نام بفرست. ثبت‌نام مدیر جدید پس از تأیید مدیر اصلی فعال می‌شود.", markup)
+
+def begin_admin_registration(chat):
     state = USER_STATE.setdefault(str(chat), {})
-    state["admin_login_step"] = "username"
-    state.pop("admin_login_username", None)
+    state["admin_register_step"] = "username"
+    state.pop("admin_register_username", None)
     save_user_state()
-    send(chat, "🔐 ورود مدیران\nنام کاربری مدیر را وارد کن:")
+    send(chat, "📝 ثبت‌نام مدیر\nیک نام کاربری انگلیسی انتخاب کن (۳ تا ۳۲ حرف/عدد یا _):")
+
+def admin_registration_message(chat, text, message_id=None):
+    state = USER_STATE.setdefault(str(chat), {})
+    step = state.get("admin_register_step")
+    if not step:
+        return False
+    if step == "username":
+        username = text.strip()
+        if not (3 <= len(username) <= 32) or not all(ch.isascii() and (ch.isalnum() or ch == "_") for ch in username):
+            send(chat, "نام کاربری معتبر نیست. فقط حروف انگلیسی، عدد و _ و بین ۳ تا ۳۲ کاراکتر مجاز است:")
+            return True
+        state["admin_register_username"] = username
+        state["admin_register_step"] = "password"
+        save_user_state()
+        send(chat, "حالا رمز عبور را بفرست (حداقل ۱۰ کاراکتر). پیام رمز برای حذف از چت تلاش می‌شود.")
+        return True
+    if message_id:
+        try: api("deleteMessage", {"chat_id":chat, "message_id":message_id}, timeout=10)
+        except Exception: pass
+    username = state.get("admin_register_username", "")
+    state.pop("admin_register_step", None)
+    state.pop("admin_register_username", None)
+    save_user_state()
+    if len(text) < 10 or len(text) > 256:
+        send(chat, "⛔ رمز باید بین ۱۰ تا ۲۵۶ کاراکتر باشد. دوباره از بخش مدیران ثبت‌نام کن.", menu())
+        return True
+    try:
+        existing = db("admin_accounts", params={"or":f"(username.eq.{username},telegram_id.eq.{chat})", "select":"username", "limit":"1"})
+        if existing:
+            send(chat, "⛔ این نام کاربری یا شناسه تلگرام قبلاً برای حساب مدیر ثبت شده است.", menu())
+            return True
+        salt, digest = password_hash(text)
+        db("admin_accounts", "POST", payload={
+            "username":username, "telegram_id":str(chat), "password_salt":salt,
+            "password_hash":digest, "active":False
+        }, prefer="return=minimal")
+        send(chat, "✅ درخواست ثبت‌نامت ثبت شد. بعد از تأیید مدیر اصلی می‌توانی با همین نام کاربری و رمز وارد شوی.", menu())
+        if ADMIN_ID:
+            send(ADMIN_ID, f"📝 درخواست مدیر جدید\nنام کاربری: {username}\nشناسه تلگرام: {chat}\nبرای تأیید: /adminapprove {username}\nبرای رد: /adminremove {username}")
+    except Exception as exc:
+        print(f"Admin registration failed: {type(exc).__name__}: {exc}", flush=True)
+        send(chat, "⚠️ ثبت‌نام انجام نشد. اتصال Supabase و جدول admin_accounts را بررسی کن.", menu())
+    return True
 
 def finish_admin_login(chat, username, password):
     try:
@@ -401,6 +451,21 @@ def admin_command(chat, text):
             print(f"Admin account creation failed: {type(exc).__name__}: {exc}", flush=True)
             send(chat, "⚠️ ساخت حساب مدیر انجام نشد. جدول admin_accounts و یکتا بودن نام کاربری/شناسه را بررسی کن.")
         return
+    if cmd=="/adminapprove":
+        if str(chat) != ADMIN_ID:
+            send(chat, "⛔ فقط مدیر اصلی می‌تواند درخواست مدیر را تأیید کند."); return
+        username=arg.strip()
+        if not username:
+            send(chat, "فرمت: /adminapprove نام_کاربری"); return
+        rows=db("admin_accounts","PATCH",{"username":f"eq.{username}","active":"eq.false"},{"active":True},"return=representation")
+        if rows:
+            send(chat, f"✅ حساب مدیر «{username}» فعال شد.")
+            try:
+                send(rows[0]["telegram_id"], "🎉 درخواست مدیریتت تأیید شد. حالا از بخش «ورود مدیران» با نام کاربری و رمز ثبت‌شده وارد شو.", menu())
+            except Exception: pass
+        else:
+            send(chat, "درخواست فعالِ در انتظار تأیید با این نام کاربری پیدا نشد.")
+        return
     if cmd=="/adminremove":
         if str(chat) != ADMIN_ID:
             send(chat, "⛔ فقط مدیر اصلی می‌تواند مدیر حذف کند."); return
@@ -461,6 +526,8 @@ def handle_message(message):
     if not text: return
     if admin_login_message(chat, text, message.get("message_id")):
         return
+    if admin_registration_message(chat, text, message.get("message_id")):
+        return
     if text == "🔐 ورود مدیران":
         begin_admin_login(chat)
         return
@@ -502,8 +569,16 @@ def handle_callback(query):
     user=query.get("from",{})
     try:
         if data == "admin:login":
-            begin_admin_login(chat)
-            answer_callback(query["id"], "فرم ورود مدیر باز شد")
+            state = USER_STATE.setdefault(str(chat), {})
+            state["admin_login_step"] = "username"
+            state.pop("admin_login_username", None)
+            save_user_state()
+            send(chat, "🔐 ورود مدیران\nنام کاربری مدیر را وارد کن:")
+            answer_callback(query["id"], "فرم ورود باز شد")
+            return
+        if data == "admin:register":
+            begin_admin_registration(chat)
+            answer_callback(query["id"], "فرم ثبت‌نام باز شد")
             return
         if data.startswith("get:"):
             kind=data.split(":",1)[1]
@@ -553,6 +628,7 @@ def main():
       {"command":"admin","description":"پنل مدیریت"},
       {"command":"adminadd","description":"افزودن حساب مدیر (مدیر اصلی)"},
       {"command":"adminremove","description":"حذف دسترسی مدیر (مدیر اصلی)"},
+      {"command":"adminapprove","description":"تأیید ثبت‌نام مدیر (مدیر اصلی)"},
       {"command":"stats","description":"گزارش آماری مدیریت"},
       {"command":"user","description":"گزارش فعالیت یک کاربر"}
     ]
