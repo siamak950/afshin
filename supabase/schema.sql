@@ -91,3 +91,18 @@ create index if not exists admin_sessions_expires_at_idx
   on public.admin_sessions(expires_at);
 alter table public.admin_accounts enable row level security;
 alter table public.admin_sessions enable row level security;
+
+-- Admin dashboard: per-user access control and editable bot settings.
+create table if not exists public.user_access (
+  telegram_id text primary key references public.profiles(telegram_id) on delete cascade,
+  blocked boolean not null default false,
+  reason text,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.bot_settings (
+  key text primary key,
+  value text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.user_access enable row level security;
+alter table public.bot_settings enable row level security;
