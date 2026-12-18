@@ -76,6 +76,8 @@ def fmt_date(value):
     except Exception: return str(value)
 
 def account(chat, user):
+    if not db_ready():
+        send(chat,"👤 ربات فعلاً بدون پایگاه داده اجرا می‌شود؛ ساخت حساب و نمایش اطلاعات حساب بعداً فعال می‌شود.",menu()); return
     p = profile_for(user)
     orders = db("orders",params={"telegram_id":f"eq.{user['id']}","select":"id,status,created_at","order":"created_at.desc","limit":"100"})
     active = db("subscriptions",params={"telegram_id":f"eq.{user['id']}","status":"eq.active","select":"id","limit":"100"})
@@ -83,6 +85,8 @@ def account(chat, user):
     send(chat, f"👤 حساب کاربری شما\n━━━━━━━━━━━━━━\nنام: {name}\nشناسه تلگرام: {user['id']}\nنام کاربری: @{user.get('username') or 'ندارد'}\nتاریخ عضویت: {fmt_date(p.get('created_at'))}\nتعداد خریدها: {len(orders)}\nاشتراک‌های فعال: {len(active)}", menu())
 
 def shop(chat):
+    if not db_ready():
+        send(chat,"🛒 فروشگاه موقتاً غیرفعال است؛ اتصال پایگاه داده بعداً راه‌اندازی می‌شود.",menu()); return
     products = db("products",params={"active":"eq.true","select":"id,name,service_type,price,volume_gb,duration_days","order":"created_at.desc"})
     if not products:
         send(chat,"🛒 فروشگاه فعلاً محصول فعالی ندارد. بعداً دوباره سر بزن.",menu()); return
@@ -92,6 +96,8 @@ def shop(chat):
         send(chat,text,markup)
 
 def my_orders(chat, user):
+    if not db_ready():
+        send(chat,"📦 تاریخچه خریدها تا زمان اتصال پایگاه داده در دسترس نیست.",menu()); return
     rows=db("orders",params={"telegram_id":f"eq.{user['id']}","select":"id,product_name,price,status,created_at","order":"created_at.desc","limit":"20"})
     if not rows: send(chat,"هنوز خریدی ثبت نکرده‌ای.",menu()); return
     labels={"pending":"در انتظار تأیید","approved":"تأیید شده","rejected":"رد شده","cancelled":"لغو شده"}
@@ -101,6 +107,8 @@ def my_orders(chat, user):
     send(chat,"\n\n".join(lines),menu())
 
 def subscriptions(chat,user):
+    if not db_ready():
+        send(chat,"📡 نمایش اشتراک‌ها تا زمان اتصال پایگاه داده غیرفعال است.",menu()); return
     rows=db("subscriptions",params={"telegram_id":f"eq.{user['id']}","select":"*","order":"created_at.desc","limit":"30"})
     if not rows: send(chat,"📡 هنوز اشتراک اختصاصی برای حسابت ثبت نشده است.",menu()); return
     lines=["📡 اشتراک‌های شما","━━━━━━━━━━━━━━"]
@@ -140,6 +148,9 @@ def admin_panel(chat):
 def admin_command(chat, text):
     if str(chat)!=ADMIN_ID:
         send(chat,"⛔ دسترسی مدیریت ندارید."); return
+    if not db_ready():
+        send(chat,"⚠️ پایگاه داده هنوز وصل نیست؛ دستورات مدیریت فروش و اشتراک موقتاً غیرفعال‌اند.")
+        return
     cmd,_,arg=text.partition(" ")
     if cmd=="/admin": admin_panel(chat); return
     if cmd=="/addproduct":
@@ -192,10 +203,14 @@ def handle_message(message):
     if text.startswith(("/admin","/addproduct","/addstock","/approve","/reject","/setusage")):
         admin_command(chat,text); return
     if text=="/start":
-        profile_for(user)
-        send(chat,"🌟 به Afshin VPN Manager خوش آمدی!\nحساب کاربری اختصاصی شما ساخته شد. از منوی زیر استفاده کن.",menu()); return
-    # Ensure every user has a profile before using account features.
-    profile_for(user)
+        if db_ready():
+            profile_for(user)
+            welcome="🌟 به Afshin VPN Manager خوش آمدی!\nحساب کاربری اختصاصی شما ساخته شد. از منوی زیر استفاده کن."
+        else:
+            welcome="🌟 به Afshin VPN Manager خوش آمدی!\nربات فعال است. بعضی امکانات مثل حساب، فروشگاه و خریدها تا زمان اتصال پایگاه داده موقتاً غیرفعال هستند."
+        send(chat,welcome,menu()); return
+    # Create or refresh a profile only when the database is configured.
+    if db_ready(): profile_for(user)
     normalized=text.lower()
     if normalized in ("👤 حساب کاربری من","/me","/account"): account(chat,user)
     elif normalized in ("🛒 فروشگاه","/shop"): shop(chat)
@@ -222,8 +237,8 @@ def handle_callback(query):
 
 def main():
     if not TOKEN: raise SystemExit("TELEGRAM_BOT_TOKEN is missing.")
-    if not db_ready(): raise SystemExit("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY secrets are required.")
     me=api("getMe",timeout=20)
+    print("Database mode: " + ("connected credentials configured" if db_ready() else "DISABLED (bot runs without database)"))
     print("Authenticated as @"+me.get("username","unknown"))
     commands=[
       {"command":"start","description":"شروع و ساخت حساب کاربری"},
