@@ -1,26 +1,30 @@
-# Free and time-limited V2Ray/Xray trial providers
+# سرویس‌های رایگان و آزمایشی V2Ray / Xray
 
-This is a discovery list, not a list of guaranteed live subscription URLs. Some services create a personal configuration only after a user completes a signup or clicks a "create account" button. The collector must not guess account credentials, bypass signup, or harvest private/user-specific links.
+این فهرست بین «فید عمومی قابل جمع‌آوری خودکار» و «حساب آزمایشی شخصی» تفاوت می‌گذارد. لینک‌های شخصی پس از ثبت‌نام یا ساخت حساب تولید می‌شوند و نباید حدس زده یا از حساب دیگران استخراج شوند.
 
-## Publicly published feeds included in the automatic collector
+## سرویس‌های رایگان/آزمایشی با ساخت حساب
+
+- **VPN Jantit:** سرورهای رایگان V2Ray/VLESS با اعتبار اعلام‌شده تا ۷ روز؛ ساخت نام کاربری لازم است. سرورها و ظرفیت روزانه متغیرند: https://www.vpnjantit.com/free-v2ray-vless-7-days
+- **OpenTunnel:** حساب رایگان V2Ray/Xray با اعتبار معمول تا ۷ روز و سقف ترافیک/ظرفیت روزانه؛ ورود به حساب برای ساخت کانفیگ لازم است: https://opentunnel.net/xray/
+
+این دو مورد در زمان ثبت این فهرست صفحه فعال و توضیحات ساخت حساب داشتند. این صفحات خودشان فید اشتراکی عمومی نیستند؛ کاربر باید حساب آزمایشی خودش را بسازد و کانفیگ اختصاصی را دریافت کند.
+
+## فیدهای عمومی که اسکریپت به‌صورت خودکار جمع‌آوری می‌کند
 
 - MahsaNet community feeds: https://github.com/mahsanet/MahsaFreeConfig
-- Raydikalx verified and all public feeds: https://github.com/0xRadikal/Free-v2ray-Configs
-- Free-Nodes public V2Ray subscription: https://github.com/735754647/Free-Nodes
+- 0xRadikal Free V2Ray Configs: https://github.com/0xRadikal/Free-v2ray-Configs
+- V2RayRoot: https://github.com/V2RayRoot/V2RayConfig
+- Idolvpn collector: https://github.com/Idolvpn/Automate-V2ray-Config-Collector
+- patterniha Free-Configs: https://github.com/patterniha/Free-Configs
+- PSG: https://github.com/itsyebekhe/PSG
+- iampedii WhiteDNS: https://github.com/iampedii/whitedns-sub
+- OpenProxyList: https://openproxylist.com/v2ray/rawlist/text
+- Vira: https://github.com/PlanAslii/vira-v2ray-configs
+- Barry-far: https://github.com/barry-far/V2ray-Config
 
-## Trial portals to check manually for newly issued configs
+## محدودیت‌ها و امنیت
 
-- VPN Jantit, free V2Ray/VLESS accounts advertised for up to 7 days: https://www.vpnjantit.com/free-v2ray-vless-7-days
-- OpenTunnel, free Xray/VLESS account creation: https://www.opentunnel.net/xray/
-- BrotherSSH, free Xray/VLESS trial/account portal: https://brotherssh.com/xray-vless-grpc
-- RapidPing, limited free trial offer; signup/account flow may be required: https://rapidping.io/free-vpn
-- GozarX, daily VLESS trial claim; personal rolling link: https://gozarx.net/config
-- Vify, public free subscription/config generator: https://vify.mrmeshky.ir/en
-
-## Important limitations
-
-- "Free trial" does not always mean a reusable public subscription feed. Personal links may be tied to an account, device, quota, IP, or expiry date.
-- Only provider-published public feed endpoints are automatically imported by `scripts/update_configs.py`.
-- Trial pages are recorded here for discovery. They are not scraped for private credentials or personal subscription links.
-- A config's presence does not mean it is currently online, safe, or suitable for sensitive traffic. The current collector checks URI syntax and removes duplicates; it does not perform an end-to-end connection test.
-- Providers can change terms, quotas, signup requirements, and availability without notice.
+- بعضی سرویس‌ها رایگان دائمی‌اند و بعضی حساب آزمایشی محدود دارند؛ شرایط، سهمیه و مدت اعتبار ممکن است هر روز تغییر کند.
+- فقط فیدهایی وارد خروجی خودکار می‌شوند که ارائه‌دهنده به‌صورت عمومی منتشر کرده باشد.
+- ثبت‌نام خودکار، دور زدن محدودیت ساخت حساب، یا جمع‌آوری لینک‌های خصوصی کاربران انجام نمی‌شود.
+- بررسی فعلی قالب URI و حذف تکراری‌هاست، نه تضمین اتصال یا امنیت. کانفیگ عمومی می‌تواند توسط گرداننده یا واسطه مشاهده/ثبت شود؛ برای بانکداری، حساب‌های حساس یا اطلاعات خصوصی از آن استفاده نکنید.
