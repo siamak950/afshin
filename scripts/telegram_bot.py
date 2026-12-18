@@ -103,8 +103,13 @@ def verify_admin_password(password, salt, expected):
 def is_admin(chat):
     if str(chat) == ADMIN_ID:
         return True
-    state = USER_STATE.get(str(chat), {})
-    return float(state.get("admin_session_until", 0) or 0) > time.time()
+    if not db_ready():
+        return False
+    try:
+        rows = db("admin_sessions", params={"telegram_id":f"eq.{chat}", "expires_at":f"gt.{datetime.now(timezone.utc).isoformat()}", "select":"telegram_id", "limit":"1"})
+        return bool(rows)
+    except Exception:
+        return False
 
 def begin_admin_login(chat):
     state = USER_STATE.setdefault(str(chat), {})
@@ -145,12 +150,14 @@ def admin_login_message(chat, text, message_id=None):
     state.pop("admin_login_step", None)
     state.pop("admin_login_username", None)
     if finish_admin_login(chat, username, text):
-        state["admin_session_until"] = time.time() + 8 * 60 * 60
+        expiry = datetime.fromtimestamp(time.time() + 8 * 60 * 60, timezone.utc).isoformat()
+        db("admin_sessions", "POST", payload={"telegram_id":str(chat), "expires_at":expiry}, prefer="resolution=merge-duplicates,return=minimal")
         save_user_state()
         send(chat, "✅ ورود مدیر با موفقیت انجام شد. دسترسی مدیریت تا ۸ ساعت فعال است.", menu())
         admin_panel(chat)
     else:
-        state.pop("admin_session_until", None)
+        try: db("admin_sessions", "DELETE", {"telegram_id":f"eq.{chat}"})
+        except Exception: pass
         save_user_state()
         send(chat, "⛔ نام کاربری یا رمز عبور اشتباه است، یا این حساب برای شناسه تلگرام شما ثبت نشده.", menu())
     return True
@@ -453,6 +460,9 @@ def handle_message(message):
     if not text: return
     if admin_login_message(chat, text, message.get("message_id")):
         return
+    if text.startswith("/adminadd ") and str(chat) == ADMIN_ID:
+        try: api("deleteMessage", {"chat_id":chat, "message_id":message.get("message_id")}, timeout=10)
+        except Exception: pass
     if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage")):
         admin_command(chat,text); return
     if text=="/start":
