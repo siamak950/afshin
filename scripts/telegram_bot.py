@@ -766,7 +766,7 @@ def handle_callback(query):
             if not is_admin(chat):
                 answer_callback(query["id"], "فقط مدیر می‌تواند درخواست را بررسی کند")
                 return
-            action, _, raw_id = data.split(":", 2)
+            _, action, raw_id = data.split(":", 2)
             topup_id = int(raw_id)
             if action == "approve":
                 result = db_rpc("approve_wallet_topup", {"p_topup_id": topup_id})
