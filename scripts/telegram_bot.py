@@ -17,7 +17,7 @@ def api(method, data=None, timeout=35):
         raise RuntimeError(f"Telegram API error in {method}")
     return result["result"]
 
-def send_text(chat_id, text):
+def send_text(chat_id, text, reply_markup=None):
     # Telegram text limit is 4096 characters; split safely between entries.
     chunks, current = [], ""
     for line in text.splitlines(keepends=True):
@@ -26,7 +26,9 @@ def send_text(chat_id, text):
         current += line
     if current: chunks.append(current)
     for chunk in chunks or ["فهرست خالی است."]:
-        api("sendMessage", {"chat_id": chat_id, "text": chunk, "disable_web_page_preview": "true"})
+        data = {"chat_id": chat_id, "text": chunk, "disable_web_page_preview": "true"}
+        if reply_markup and len(chunks) == 1: data["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+        api("sendMessage", data)
 
 def fetch_text(name):
     req = urllib.request.Request(BASE + name, headers={"User-Agent":"AfshinVPNManager/1.0"})
@@ -38,9 +40,9 @@ def format_config_list(proto=None):
     rows = [x.strip() for x in raw.splitlines() if x.strip() and (proto is None or x.lower().startswith(proto + "://"))]
     if not rows: return "فعلاً کانفیگی در این دسته وجود ندارد."
     title = "همه کانفیگ‌ها" if proto is None else proto.upper()
-    out = [f"📡 {title} | تعداد: {len(rows)}", ""]
+    out = [f"🚀✨ {title} ✨🚀", f"📦 تعداد کانفیگ‌ها: {len(rows)}", "━━━━━━━━━━━━━━━━━━", ""]
     for i, row in enumerate(rows, 1):
-        out.extend([f"━━━━━━━━━━━━━━\n🔹 کانفیگ {i}", row, ""])
+        out.extend([f"╭─ 🔹 کانفیگ شماره {i}", row, "╰────────────────", ""])
     return "\n".join(out)
 
 def format_proxy_list(kind):
@@ -49,7 +51,7 @@ def format_proxy_list(kind):
     rows = [x.strip() for x in raw.splitlines() if x.strip() and not x.startswith("#")]
     if not rows: return f"فعلاً پروکسی {kind.upper()} در فهرست نیست."
     title = "MTProto تلگرام" if kind == "mtproto" else "SOCKS5 تلگرام"
-    out = [f"📡 فهرست {title}", f"تعداد: {len(rows)}", ""]
+    out = [f"🛰️✨ فهرست {title} ✨🛰️", f"📦 تعداد: {len(rows)}", "━━━━━━━━━━━━━━━━━━", ""]
     for i, row in enumerate(rows, 1):
         if kind == "mtproto":
             link = row if row.startswith("https://t.me/proxy?") else ""
@@ -65,7 +67,7 @@ def format_proxy_list(kind):
                 if colon: params.update({"user":user, "pass":password})
             link = "https://t.me/socks?" + urllib.parse.urlencode(params)
         if link:
-            out.extend([f"━━━━━━━━━━━━━━\n🔹 پروکسی {i}", link, ""])
+            out.extend([f"╭─ 🔹 پروکسی شماره {i}", link, "╰────────────────", ""])
     return "\n".join(out) if len(out) > 3 else "هیچ لینک معتبر قابل نمایشی در فهرست پیدا نشد."
 
 def handle(message):
@@ -74,8 +76,22 @@ def handle(message):
         print(f"Ignored Telegram message from chat_id={chat}; configured chat_id={ALLOWED_CHAT}")
         return
     command = (message.get("text") or "").strip().lower().split("@", 1)[0]
+    buttons = {
+        "📡 همه کانفیگ‌ها": "/all", "🧩 vless": "/vless",
+        "💠 vmess": "/vmess", "🛡 trojan": "/trojan",
+        "🔷 shadowsocks": "/ss", "🚀 mtproto": "/mtproto",
+        "🌐 socks5": "/socks", "⚡ همه پروکسی‌ها": "/proxy",
+        "📊 وضعیت": "/status", "ℹ️ راهنما": "/help"
+    }
+    command = buttons.get(command, command)
     if command in ("/start", "/help"):
-        send_text(chat, "سلام! 🤖\nبه Afshin VPN Manager خوش اومدی.\n\n/all همه کانفیگ‌ها\n/vless کانفیگ VLESS\n/vmess کانفیگ VMess\n/trojan کانفیگ Trojan\n/ss کانفیگ Shadowsocks\n/mtproto پروکسی‌های MTProto با لینک افزودن\n/socks پروکسی‌های SOCKS5 با لینک افزودن\n/proxy هر دو نوع پروکسی\n/status وضعیت به‌روزرسانی\n\nپروکسی‌های عمومی متعلق به اشخاص ثالث‌اند؛ برای اطلاعات حساس از آن‌ها استفاده نکن.")
+        keyboard = {"keyboard": [
+            [{"text":"📡 همه کانفیگ‌ها"}, {"text":"⚡ همه پروکسی‌ها"}],
+            [{"text":"🧩 VLESS"}, {"text":"💠 VMESS"}, {"text":"🛡 TROJAN"}],
+            [{"text":"🔷 Shadowsocks"}, {"text":"🚀 MTProto"}, {"text":"🌐 SOCKS5"}],
+            [{"text":"📊 وضعیت"}, {"text":"ℹ️ راهنما"}]
+        ], "resize_keyboard": True, "is_persistent": True}
+        send_text(chat, "🌟 خوش اومدی به Afshin VPN Manager 🤖\\n\\n🚀 اینجا می‌تونی کانفیگ‌ها و پروکسی‌های تازه رو سریع پیدا کنی.\\n\\n👇 از دکمه‌های پایین استفاده کن یا دستور موردنظرت رو بفرست.\\n\\n🔐 نکته امنیتی: پروکسی‌ها عمومی و متعلق به اشخاص ثالث‌اند؛ برای اطلاعات حساس از آن‌ها استفاده نکن.", keyboard)
     elif command == "/all": send_text(chat, format_config_list())
     elif command in ("/vless", "/vmess", "/trojan", "/ss", "/ssr", "/hy2", "/tuic"):
         send_text(chat, format_config_list(command[1:]))
