@@ -537,6 +537,12 @@ def admin_command(chat, text):
         return
     cmd,_,arg=text.partition(" ")
     if cmd=="/admin": admin_panel(chat); return
+    if cmd=="/setwalletcard":
+        card=arg.strip()
+        if len(card)<10 or len(card)>40:
+            send(chat,"فرمت: /setwalletcard شماره_کارت"); return
+        db("bot_settings","POST",payload={"key":"wallet_card","value":card},prefer="resolution=merge-duplicates,return=minimal")
+        send(chat,"✅ شماره کارت شارژ کیف پول ذخیره شد."); return
     if cmd=="/setsupport":
         handle=arg.strip().lstrip("@")
         if not handle or not all(ch.isalnum() or ch=="_" for ch in handle):
@@ -684,7 +690,7 @@ def handle_message(message):
     if text.startswith("/adminadd ") and str(chat) == ADMIN_ID:
         try: api("deleteMessage", {"chat_id":chat, "message_id":message.get("message_id")}, timeout=10)
         except Exception: pass
-    if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage","/setsupport")):
+    if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage","/setsupport","/setwalletcard")):
         admin_command(chat,text); return
     if text=="/start":
         if db_ready():
