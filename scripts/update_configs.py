@@ -7,7 +7,7 @@ node works on a particular Iranian ISP. Signup-based trial portals are listed
 in trial_providers.txt; they cannot be scraped as shared feeds unless providers
 publish a public subscription endpoint.
 """
-import base64
+import base64  # standard-library decoding for plain and Base64 subscription feeds
 import re
 import urllib.request
 from datetime import datetime, timezone
