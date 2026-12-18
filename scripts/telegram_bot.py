@@ -77,38 +77,55 @@ def save_user_state():
     STATE_FILE.write_text(json.dumps(USER_STATE, ensure_ascii=False, separators=(",",":")), encoding="utf-8")
 
 def send_batch(chat, user_id, kind):
-    group = "configs" if kind == "configs" else "proxies"
+    # Separate cursor, cooldown and sent-history for each user's exact feed.
     user_state = USER_STATE.setdefault(str(user_id), {})
-    entry = user_state.setdefault(group, {"last": 0, "index": 0})
+    entry = user_state.setdefault(kind, {"last": 0, "index": 0, "sent": []})
     now = time.time()
     remaining = COOLDOWN_SECONDS - (now - float(entry.get("last", 0)))
     if remaining > 0:
         mins = max(1, int((remaining + 59) // 60))
         return f"⏳ برای دریافت بسته بعدی {mins} دقیقه دیگر صبر کن."
+
     filename = {"configs":"configs.txt", "mtproto":"mtproto.txt", "socks5":"socks5.txt"}[kind]
     path = Path(filename)
     if not path.exists():
         return "⚠️ فایل فهرست هنوز آماده نیست. کمی بعد دوباره امتحان کن."
-    lines = [x.strip() for x in path.read_text(encoding="utf-8", errors="ignore").splitlines() if x.strip() and not x.lstrip().startswith("#")]
+    lines = [x.strip() for x in path.read_text(encoding="utf-8", errors="ignore").splitlines()
+             if x.strip() and not x.lstrip().startswith("#")]
     if not lines:
         return "⚠️ فعلاً موردی در این فهرست وجود ندارد. بعداً دوباره امتحان کن."
-    start = int(entry.get("index", 0)) % len(lines)
-    batch = [lines[(start+i) % len(lines)] for i in range(min(BATCH_SIZE, len(lines)))]
-    title = {"configs":"📥 ۱۰ کانفیگ V2Ray / Xray", "mtproto":"🛰 ۱۰ پروکسی MTProto", "socks5":"🔌 ۱۰ پروکسی SOCKS5"}[kind]
-    chunks, current = [], title + "\n━━━━━━━━━━━━━━\n"
-    for i, line in enumerate(batch, 1):
-        item = f"{i}. {line}\n"
+
+    # Keep a per-user history so a refreshed/reordered source cannot resend old items.
+    sent = set(entry.get("sent", []))
+    start = min(max(0, int(entry.get("index", 0))), len(lines))
+    order = list(range(start, len(lines))) + list(range(0, start))
+    selected = [(idx, lines[idx]) for idx in order if lines[idx] not in sent][:BATCH_SIZE]
+    if not selected:
+        return "✅ تمام موارد این فهرست را قبلاً دریافت کرده‌ای. با اضافه‌شدن موارد جدید به فهرست، دریافت ادامه پیدا می‌کند."
+
+    title = {"configs":"📥 کانفیگ‌های V2Ray / Xray",
+             "mtproto":"🛰 پروکسی‌های MTProto",
+             "socks5":"🔌 پروکسی‌های SOCKS5"}[kind]
+    chunks, current = [], title + "\\n━━━━━━━━━━━━━━\\n"
+    for n, (idx, line) in enumerate(selected, 1):
+        item = f"{n}. {line}\\n"
         if len(current) + len(item) > 3700 and len(current) > len(title) + 20:
             chunks.append(current.rstrip())
-            current = title + " (ادامه)\n━━━━━━━━━━━━━━\n"
+            current = title + " (ادامه)\\n━━━━━━━━━━━━━━\\n"
         current += item
     chunks.append(current.rstrip())
     for chunk in chunks:
         send(chat, chunk)
+
+    for _, line in selected:
+        sent.add(line)
+    entry["sent"] = list(sent)
+    # Cursor moves to the position immediately after the last item delivered.
+    entry["index"] = (selected[-1][0] + 1) % len(lines)
     entry["last"] = now
-    entry["index"] = (start + len(batch)) % len(lines)
     save_user_state()
-    return f"✅ {len(batch)} مورد ارسال شد. بسته بعدی ۱۰ دقیقه دیگر در دسترس است."
+    return f"✅ {len(selected)} مورد جدید ارسال شد. هیچ‌کدام از موارد قبلی تکرار نشده‌اند. بسته بعدی ۱۰ دقیقه دیگر در دسترس است."
+
 
 def menu():
     return {"keyboard":[
