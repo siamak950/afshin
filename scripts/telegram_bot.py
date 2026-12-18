@@ -370,10 +370,12 @@ def handle_message(message):
             welcome="🌟 به Afshin VPN Manager خوش آمدی!\nحساب کاربری اختصاصی شما ساخته شد. از منوی زیر استفاده کن."
         else:
             welcome="🌟 به Afshin VPN Manager خوش آمدی!\nربات فعال است. بعضی امکانات مثل حساب، فروشگاه و خریدها تا زمان اتصال پایگاه داده موقتاً غیرفعال هستند."
+        log_event(user, "start", {"label": "شروع ربات"})
         send(chat,welcome,menu()); return
     # Create or refresh a profile only when the database is configured.
     if db_ready(): profile_for(user)
-    log_event(user, "message", {"label": text[:80]})
+    known_actions = {"👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
+    log_event(user, "message", {"label": text if text in known_actions else "پیام متنی"})
     normalized=text.lower()
     if normalized in ("📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
     elif normalized in ("🛰 پروکسی تلگرام","/proxies","/proxy"): proxy_menu(chat)
