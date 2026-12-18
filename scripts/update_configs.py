@@ -36,7 +36,6 @@ SOURCES = [
     "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/all/configs_base64.txt",
     "https://raw.githubusercontent.com/kasesm/Free-Config/main/all_raw.txt",
     "https://raw.githubusercontent.com/PlanAslii/vira-v2ray-configs/main/all.txt",
-    "https://raw.githubusercontent.com/MahanKenway/Freedom-V2Ray/main/All_Configs_Sub.txt",
     "https://raw.githubusercontent.com/barry-far/V2ray-config/main/All_Configs_Sub.txt",
     "https://raw.githubusercontent.com/youfoundamin/V2rayCollector/main/mixed_iran.txt",
     "https://raw.githubusercontent.com/longlon/v2ray-config/main/All_Configs_Sub.txt",
