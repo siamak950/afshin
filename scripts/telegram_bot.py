@@ -54,6 +54,12 @@ def log_event(user, event_type, details=None):
     except Exception as exc:
         print(f"Activity log failed: {type(exc).__name__}: {exc}", flush=True)
 
+def db_rpc(function_name,payload):
+    if not db_ready(): raise RuntimeError("Supabase secrets are not configured")
+    url=f"{DB_URL}/rest/v1/rpc/{function_name}"
+    headers={"apikey":DB_KEY,"Authorization":f"Bearer {DB_KEY}","Content-Type":"application/json"}
+    return http_json(url,payload,headers,method="POST")
+
 def db(table, method="GET", params=None, payload=None, prefer=None):
     if not db_ready():
         raise RuntimeError("Supabase secrets are not configured")
@@ -77,6 +83,12 @@ def answer_callback(callback_id, text=""):
 def send_document(chat_id, filename, caption):
     url = BASE + urllib.parse.quote(filename)
     api("sendDocument", {"chat_id":chat_id, "document":url, "caption":caption})
+
+def send_photo(chat_id, photo, caption=None, markup=None):
+    data={"chat_id":chat_id,"photo":photo}
+    if caption: data["caption"]=caption[:1000]
+    if markup: data["reply_markup"]=markup
+    api("sendPhoto",data)
 
 def config_menu(chat):
     markup={"inline_keyboard":[[{"text":"📥 دریافت ۱۰ کانفیگ","callback_data":"get:configs"}]]}
@@ -265,8 +277,9 @@ def send_batch(chat, user_id, kind):
 
 def menu():
     return {"keyboard":[
-        [{"text":"👤 حساب کاربری من"},{"text":"🛒 فروشگاه"}],
-        [{"text":"📦 خریدهای من"},{"text":"📡 اشتراک‌های فعال"}],
+        [{"text":"👤 حساب کاربری من"},{"text":"💰 کیف پول"}],
+        [{"text":"🛒 فروشگاه"},{"text":"📦 خریدهای من"}],
+        [{"text":"📡 اشتراک‌های فعال"},{"text":"🔄 تعویض کانفیگ"}],
         [{"text":"📥 دریافت کانفیگ"},{"text":"🛰 پروکسی تلگرام"}],
         [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}],
         [{"text":"🔐 ورود مدیران"}]
@@ -296,6 +309,40 @@ def account(chat, user):
     active = db("subscriptions",params={"telegram_id":f"eq.{user['id']}","status":"eq.active","select":"id","limit":"100"})
     name = " ".join(x for x in [user.get("first_name"),user.get("last_name")] if x) or "کاربر تلگرام"
     send(chat, f"👤 حساب کاربری شما\n━━━━━━━━━━━━━━\nنام: {name}\nشناسه تلگرام: {user['id']}\nنام کاربری: @{user.get('username') or 'ندارد'}\nتاریخ عضویت: {fmt_date(p.get('created_at'))}\nتعداد خریدها: {len(orders)}\nاشتراک‌های فعال: {len(active)}", menu())
+
+def wallet_page(chat,user):
+    tid=str(user["id"])
+    db("wallets","POST",payload={"telegram_id":tid,"balance":0},prefer="resolution=ignore-duplicates,return=minimal")
+    rows=db("wallets",params={"telegram_id":f"eq.{tid}","select":"balance","limit":"1"})
+    balance=int(rows[0].get("balance") or 0) if rows else 0
+    tx=db("wallet_transactions",params={"telegram_id":f"eq.{tid}","select":"amount,description,created_at","order":"created_at.desc","limit":"6"})
+    lines=["💰 کیف پول شما","━━━━━━━━━━━━━━",f"موجودی: {balance:,} تومان"]
+    for x in tx:
+        lines.append(f"• {int(x.get('amount') or 0):+,} تومان | {x.get('description') or 'تراکنش'} | {fmt_date(x.get('created_at'))}")
+    markup={"inline_keyboard":[[{"text":"➕ شارژ کیف پول","callback_data":"wallet:topup"}],[{"text":"📜 گردش حساب","callback_data":"wallet:history"}]]}
+    send(chat,"\\n".join(lines),markup)
+
+def wallet_topup_start(chat):
+    USER_STATE.setdefault(str(chat),{})["wallet_topup_step"]="amount"
+    save_user_state()
+    send(chat,"مبلغ شارژ را به تومان و فقط به‌صورت عدد وارد کن (حداقل ۱۰٬۰۰۰ تومان).")
+
+def wallet_history(chat,user):
+    tx=db("wallet_transactions",params={"telegram_id":f"eq.{user['id']}","select":"amount,description,created_at","order":"created_at.desc","limit":"30"})
+    if not tx: send(chat,"هنوز تراکنشی ثبت نشده است.",menu()); return
+    lines=["📜 گردش کیف پول"]
+    for x in tx:
+        lines.append(f"{int(x.get('amount') or 0):+,} تومان | {x.get('description') or 'تراکنش'} | {fmt_date(x.get('created_at'))}")
+    send(chat,"\\n".join(lines),menu())
+
+def config_change_start(chat,user):
+    subs=db("subscriptions",params={"telegram_id":f"eq.{user['id']}","status":"eq.active","select":"id,service_type","order":"created_at.desc","limit":"20"})
+    if not subs: send(chat,"اشتراک فعالی برای تعویض کانفیگ پیدا نشد.",menu()); return
+    USER_STATE.setdefault(str(chat),{})["config_change_step"]="reason"
+    save_user_state()
+    lines=["🔄 اشتراک‌های فعال شما:"]+[f"#{x['id']} | {x.get('service_type')}" for x in subs]
+    lines.append("شماره اشتراک و دلیل تعویض را به این شکل بفرست: شماره | دلیل")
+    send(chat,"\\n".join(lines))
 
 def shop(chat):
     if not db_ready():
@@ -585,7 +632,45 @@ def handle_message(message):
     chat=str(message.get("chat",{}).get("id",""))
     user=message.get("from",{})
     text=(message.get("text") or "").strip()
-    if not text: return
+    state=USER_STATE.setdefault(str(chat),{})
+    if not text:
+        if message.get("photo") and state.get("wallet_topup_step")=="receipt":
+            amount=int(state.get("wallet_topup_amount") or 0)
+            photo_id=message["photo"][-1].get("file_id")
+            rows=db("wallet_topups","POST",payload={"telegram_id":str(user["id"]),"amount":amount,"receipt_file_id":photo_id,"status":"pending"},prefer="return=representation")
+            topup_id=rows[0]["id"]
+            state.pop("wallet_topup_step",None); state.pop("wallet_topup_amount",None); save_user_state()
+            send(chat,f"✅ رسید ثبت شد. درخواست شارژ #{topup_id} در انتظار تأیید است.",menu())
+            if ADMIN_ID:
+                markup={"inline_keyboard":[[{"text":"✅ تأیید شارژ","callback_data":f"wallet:approve:{topup_id}"},{"text":"❌ رد درخواست","callback_data":f"wallet:reject:{topup_id}"}]]}
+                send_photo(ADMIN_ID,photo_id,f"💰 شارژ #{topup_id} | کاربر {user['id']} | مبلغ {amount:,} تومان",markup)
+            return
+        return
+    if state.get("wallet_topup_step")=="amount":
+        value=text.replace(",","").replace("٬","").strip()
+        if not value.isdigit() or not 10000<=int(value)<=50000000:
+            send(chat,"مبلغ باید عددی بین ۱۰٬۰۰۰ تا ۵۰٬۰۰۰٬۰۰۰ تومان باشد."); return
+        amount=int(value)
+        card=db("bot_settings",params={"key":"eq.wallet_card","select":"value","limit":"1"})
+        if not card:
+            state.pop("wallet_topup_step",None); save_user_state()
+            send(chat,"شماره کارت هنوز توسط مدیریت ثبت نشده است. با پشتیبانی تماس بگیر.",menu()); return
+        state["wallet_topup_amount"]=amount; state["wallet_topup_step"]="receipt"; save_user_state()
+        send(chat,f"مبلغ: {amount:,} تومان\\nشماره کارت: {card[0]['value']}\\nپس از واریز، تصویر رسید را ارسال کن.")
+        return
+    if state.get("config_change_step")=="reason":
+        parts=text.split("|",1)
+        if len(parts)!=2 or not parts[0].strip().isdigit() or not parts[1].strip():
+            send(chat,"فرمت: شماره_اشتراک | دلیل تعویض"); return
+        sid=int(parts[0].strip())
+        owned=db("subscriptions",params={"id":f"eq.{sid}","telegram_id":f"eq.{user['id']}","status":"eq.active","select":"id","limit":"1"})
+        if not owned: send(chat,"این اشتراک فعال متعلق به حساب شما نیست.",menu())
+        else:
+            req=db("config_change_requests","POST",payload={"telegram_id":str(user["id"]),"subscription_id":sid,"reason":parts[1].strip(),"status":"pending"},prefer="return=representation")
+            rid=req[0]["id"]
+            send(chat,f"✅ درخواست تعویض کانفیگ #{rid} ثبت شد.",menu())
+            if ADMIN_ID: send(ADMIN_ID,f"🔄 درخواست تعویض کانفیگ #{rid} از کاربر {user['id']} برای اشتراک #{sid}\\nدلیل: {parts[1].strip()}")
+        state.pop("config_change_step",None); save_user_state(); return
     if admin_login_message(chat, text, message.get("message_id")):
         return
     if admin_registration_message(chat, text, message.get("message_id")):
@@ -617,6 +702,8 @@ def handle_message(message):
     if normalized in ("📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
     elif normalized in ("🛰 پروکسی تلگرام","/proxies","/proxy"): proxy_menu(chat)
     elif normalized in ("👤 حساب کاربری من","/me","/account"): account(chat,user)
+    elif normalized in ("💰 کیف پول","/wallet"): wallet_page(chat,user)
+    elif normalized in ("🔄 تعویض کانفیگ","/changeconfig"): config_change_start(chat,user)
     elif normalized in ("🛒 فروشگاه","/shop"): shop(chat)
     elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
     elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
@@ -647,7 +734,28 @@ def handle_callback(query):
             begin_admin_registration(chat)
             answer_callback(query["id"], "فرم ثبت‌نام باز شد")
             return
-        if data.startswith("admin:"):
+        if data=="wallet:topup":
+        wallet_topup_start(chat); answer_callback(query["id"],"مبلغ شارژ را وارد کن"); return
+    if data=="wallet:history":
+        wallet_history(chat,user); answer_callback(query["id"],"گردش حساب"); return
+    if data.startswith(("wallet:approve:","wallet:reject:")):
+        if not is_admin(chat): answer_callback(query["id"],"فقط مدیر می‌تواند درخواست را بررسی کند"); return
+        action,_,raw_id=data.split(":",2); topup_id=int(raw_id)
+        if action=="approve":
+            result=db_rpc("approve_wallet_topup",{"p_topup_id":topup_id})
+            if isinstance(result,dict) and result.get("ok"):
+                send(chat,f"✅ شارژ #{topup_id} تأیید و به کیف پول اضافه شد.")
+                send(result["telegram_id"],f"🎉 کیف پول شما به مبلغ {int(result['amount']):,} تومان شارژ شد.",menu())
+                answer_callback(query["id"],"شارژ تأیید شد")
+            else: answer_callback(query["id"],"این درخواست قبلاً بررسی شده است")
+        else:
+            rows=db("wallet_topups","PATCH",{"id":f"eq.{topup_id}","status":"eq.pending"},{"status":"rejected","reviewed_at":datetime.now(timezone.utc).isoformat()},"return=representation")
+            if rows:
+                send(rows[0]["telegram_id"],f"❌ درخواست شارژ #{topup_id} رد شد.",menu())
+                answer_callback(query["id"],"درخواست رد شد")
+            else: answer_callback(query["id"],"این درخواست قبلاً بررسی شده است")
+        return
+    if data.startswith("admin:"):
             if not is_admin(chat):
                 answer_callback(query["id"],"دسترسی مدیریت نداری"); return
             if data=="admin:home": admin_panel(chat); answer_callback(query["id"],"پنل مدیریت"); return
