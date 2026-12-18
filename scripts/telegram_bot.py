@@ -42,7 +42,7 @@ def format_config_list(proto=None):
     title = "همه کانفیگ‌ها" if proto is None else proto.upper()
     out = [f"🚀✨ {title} ✨🚀", f"📦 تعداد کانفیگ‌ها: {len(rows)}", "━━━━━━━━━━━━━━━━━━", ""]
     for i, row in enumerate(rows, 1):
-        out.extend([f"╭─ 🔹 کانفیگ شماره {i}", row, "╰────────────────", ""])
+        out.extend(["┏━━━━━━━━━━━━━━━━━━━━", f"┃ 🚀 کانفیگ شماره {i}", "┣━━━━━━━━━━━━━━━━━━━━", f"┃ {row}", "┗━━━━━━━━━━━━━━━━━━━━", ""])
     return "\n".join(out)
 
 def format_proxy_list(kind):
@@ -67,7 +67,7 @@ def format_proxy_list(kind):
                 if colon: params.update({"user":user, "pass":password})
             link = "https://t.me/socks?" + urllib.parse.urlencode(params)
         if link:
-            out.extend([f"╭─ 🔹 پروکسی شماره {i}", link, "╰────────────────", ""])
+            out.extend(["┏━━━━━━━━━━━━━━━━━━━━", f"┃ 🛰️ پروکسی شماره {i}", "┣━━━━━━━━━━━━━━━━━━━━", f"┃ {link}", "┗━━━━━━━━━━━━━━━━━━━━", ""])
     return "\n".join(out) if len(out) > 3 else "هیچ لینک معتبر قابل نمایشی در فهرست پیدا نشد."
 
 def handle(message):
@@ -91,7 +91,7 @@ def handle(message):
             [{"text":"🔷 Shadowsocks"}, {"text":"🚀 MTProto"}, {"text":"🌐 SOCKS5"}],
             [{"text":"📊 وضعیت"}, {"text":"ℹ️ راهنما"}]
         ], "resize_keyboard": True, "is_persistent": True}
-        send_text(chat, "🌟 خوش اومدی به Afshin VPN Manager 🤖\\n\\n🚀 اینجا می‌تونی کانفیگ‌ها و پروکسی‌های تازه رو سریع پیدا کنی.\\n\\n👇 از دکمه‌های پایین استفاده کن یا دستور موردنظرت رو بفرست.\\n\\n🔐 نکته امنیتی: پروکسی‌ها عمومی و متعلق به اشخاص ثالث‌اند؛ برای اطلاعات حساس از آن‌ها استفاده نکن.", keyboard)
+        send_text(chat, "╔══════════════════════════╗\\n║   🌟 Afshin VPN Manager 🤖   ║\\n╚══════════════════════════╝\\n\\n🚀 کانفیگ‌ها و پروکسی‌های تازه\\n👇 از دکمه‌های پایین یا فهرست دستورات استفاده کن.\\n\\n🔐 پروکسی‌ها عمومی‌اند؛ برای اطلاعات حساس استفاده نکن.", keyboard)
     elif command == "/all": send_text(chat, format_config_list())
     elif command in ("/vless", "/vmess", "/trojan", "/ss", "/ssr", "/hy2", "/tuic"):
         send_text(chat, format_config_list(command[1:]))
@@ -107,6 +107,24 @@ def main():
     if not TOKEN: raise SystemExit("TELEGRAM_BOT_TOKEN is missing.")
     me = api("getMe", timeout=20)
     print("Telegram bot authenticated as @" + me.get("username", "unknown"))
+    commands = [
+        {"command":"start","description":"🏠 شروع و نمایش منوی اصلی"},
+        {"command":"help","description":"ℹ️ راهنمای ربات و دستورات"},
+        {"command":"all","description":"📡 دریافت همه کانفیگ‌ها"},
+        {"command":"vless","description":"🧩 کانفیگ‌های VLESS"},
+        {"command":"vmess","description":"💠 کانفیگ‌های VMESS"},
+        {"command":"trojan","description":"🛡 کانفیگ‌های TROJAN"},
+        {"command":"ss","description":"🔷 کانفیگ‌های Shadowsocks"},
+        {"command":"ssr","description":"🔹 کانفیگ‌های ShadowsocksR"},
+        {"command":"hy2","description":"⚡ کانفیگ‌های Hysteria2"},
+        {"command":"tuic","description":"🚀 کانفیگ‌های TUIC"},
+        {"command":"mtproto","description":"📲 پروکسی‌های MTProto تلگرام"},
+        {"command":"socks","description":"🌐 پروکسی‌های SOCKS5"},
+        {"command":"proxy","description":"🛰️ همه پروکسی‌ها"},
+        {"command":"status","description":"📊 وضعیت به‌روزرسانی فهرست‌ها"}
+    ]
+    api("setMyCommands", {"commands": json.dumps(commands, ensure_ascii=False), "language_code":"fa"})
+    print("Telegram command menu registered.")
     offset = int(OFFSET_FILE.read_text().strip()) if OFFSET_FILE.exists() and OFFSET_FILE.read_text().strip().isdigit() else 0
     deadline = time.monotonic() + 230
     while time.monotonic() < deadline:
