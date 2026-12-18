@@ -41,6 +41,19 @@ def api(method, data=None, timeout=35):
 def db_ready():
     return bool(DB_URL and DB_KEY)
 
+def log_event(user, event_type, details=None):
+    """Best-effort activity logging; analytics must never interrupt bot service."""
+    if not db_ready() or not user or not user.get("id"):
+        return
+    try:
+        db("activity_logs", "POST", payload={
+            "telegram_id": str(user["id"]),
+            "event_type": str(event_type)[:80],
+            "details": details or {}
+        }, prefer="return=minimal")
+    except Exception as exc:
+        print(f"Activity log failed: {type(exc).__name__}: {exc}", flush=True)
+
 def db(table, method="GET", params=None, payload=None, prefer=None):
     if not db_ready():
         raise RuntimeError("Supabase secrets are not configured")
@@ -208,10 +221,78 @@ def request_purchase(chat,user,product_id):
     payload={"telegram_id":str(user["id"]),"product_id":p["id"],"product_name":p["name"],"price":p.get("price",0),"status":"pending"}
     rows=db("orders","POST",payload=payload,prefer="return=representation")
     order=rows[0]
+    log_event(user, "purchase", {"label": p.get("name", "product"), "order_id": order.get("id")})
     send(chat,f"✅ درخواست خرید شما ثبت شد.\nشماره سفارش: #{order['id']}\nمحصول: {p['name']}\nمبلغ: {p.get('price',0)}\n\nپس از بررسی و تأیید مدیریت، اشتراک به حسابت اضافه می‌شود.",menu())
     if ADMIN_ID:
         uname="@"+user.get("username") if user.get("username") else str(user["id"])
         send(ADMIN_ID,f"🛒 سفارش جدید #{order['id']}\nکاربر: {uname} ({user['id']})\nمحصول: {p['name']}\nمبلغ: {p.get('price',0)}\nبرای بررسی: /admin")
+
+def admin_stats(chat):
+    if not db_ready():
+        send(chat, "⚠️ پایگاه داده وصل نیست؛ گزارش‌ها در دسترس نیستند."); return
+    try:
+        users = db("profiles", params={"select":"telegram_id", "limit":"1000"})
+        since = (datetime.now(timezone.utc) - __import__("datetime").timedelta(days=7)).isoformat()
+        events = db("activity_logs", params={"select":"telegram_id,event_type,created_at,details", "created_at":f"gte.{since}", "order":"created_at.desc", "limit":"5000"})
+        today = datetime.now(timezone.utc).date().isoformat()
+        today_events = [e for e in events if str(e.get("created_at", ""))[:10] == today]
+        active_today = len({e.get("telegram_id") for e in today_events})
+        active_week = len({e.get("telegram_id") for e in events})
+        counts = {}
+        for e in events:
+            counts[e.get("event_type", "unknown")] = counts.get(e.get("event_type", "unknown"), 0) + 1
+        lines = ["📊 گزارش آماری ربات", "━━━━━━━━━━━━━━",
+                 f"👥 کل کاربران ثبت‌شده: {len(users)}" + ("+" if len(users) >= 1000 else ""),
+                 f"🟢 کاربران فعال امروز: {active_today}",
+                 f"📅 کاربران فعال ۷ روز اخیر: {active_week}",
+                 f"📥 درخواست دریافت کانفیگ: {counts.get('configs', 0)}",
+                 f"🛰 درخواست MTProto: {counts.get('mtproto', 0)}",
+                 f"🔌 درخواست SOCKS5: {counts.get('socks5', 0)}",
+                 f"📁 دانلود فایل: {counts.get('file_download', 0)}",
+                 f"🛒 درخواست خرید: {counts.get('purchase', 0)}",
+                 f"💬 پیام‌ها/ورودها: {counts.get('message', 0)}"]
+        lines += ["", "برای گزارش یک کاربر: /user شناسه_تلگرام"]
+        send(chat, "\\n".join(lines))
+    except Exception as exc:
+        print(f"Stats failed: {type(exc).__name__}: {exc}", flush=True)
+        send(chat, "⚠️ گزارش‌گیری انجام نشد. بررسی کن جدول activity_logs در Supabase ساخته شده باشد.")
+
+def admin_user_report(chat, telegram_id):
+    if not db_ready():
+        send(chat, "⚠️ پایگاه داده وصل نیست؛ گزارش‌ها در دسترس نیستند."); return
+    tid = str(telegram_id).strip()
+    if not tid.isdigit():
+        send(chat, "فرمت: /user شناسه_عددی_تلگرام"); return
+    try:
+        profiles = db("profiles", params={"telegram_id":f"eq.{tid}", "select":"*", "limit":"1"})
+        if not profiles:
+            send(chat, "کاربری با این شناسه در جدول کاربران پیدا نشد."); return
+        p = profiles[0]
+        events = db("activity_logs", params={"telegram_id":f"eq.{tid}", "select":"event_type,created_at,details", "order":"created_at.desc", "limit":"100"})
+        orders = db("orders", params={"telegram_id":f"eq.{tid}", "select":"id,status,product_name,created_at", "order":"created_at.desc", "limit":"50"})
+        subs = db("subscriptions", params={"telegram_id":f"eq.{tid}", "select":"id,status,service_type,created_at", "order":"created_at.desc", "limit":"50"})
+        name = " ".join(x for x in [p.get("first_name"), p.get("last_name")] if x) or "بدون نام"
+        counts = {}
+        for e in events:
+            k=e.get("event_type", "unknown"); counts[k]=counts.get(k,0)+1
+        last = fmt_date(events[0].get("created_at")) if events else "ثبت نشده"
+        lines = [f"👤 گزارش کاربر {name}", "━━━━━━━━━━━━━━",
+                 f"شناسه: {tid}", f"نام کاربری: @{p.get('username') or 'ندارد'}",
+                 f"عضویت: {fmt_date(p.get('created_at'))}", f"آخرین فعالیت ثبت‌شده: {last}",
+                 f"تعداد رویدادهای ثبت‌شده: {len(events)}",
+                 f"📥 کانفیگ: {counts.get('configs',0)} | 🛰 MTProto: {counts.get('mtproto',0)} | 🔌 SOCKS5: {counts.get('socks5',0)}",
+                 f"📁 دانلود فایل: {counts.get('file_download',0)}",
+                 f"🛒 خریدها: {len(orders)} | 📡 اشتراک‌ها: {len(subs)}", "", "آخرین فعالیت‌ها:"]
+        for e in events[:12]:
+            detail=e.get("details") or {}
+            lines.append(f"• {e.get('event_type')} | {fmt_date(e.get('created_at'))}" + (f" | {detail.get('label')}" if detail.get('label') else ""))
+        if orders:
+            lines += ["", "آخرین سفارش‌ها:"]
+            for o in orders[:5]: lines.append(f"• #{o.get('id')} {o.get('product_name')} | {o.get('status')} | {fmt_date(o.get('created_at'))}")
+        send(chat, "\\n".join(lines))
+    except Exception as exc:
+        print(f"User report failed: {type(exc).__name__}: {exc}", flush=True)
+        send(chat, "⚠️ گزارش کاربر دریافت نشد. جدول activity_logs را در Supabase بررسی کن.")
 
 def admin_panel(chat):
     pending=db("orders",params={"status":"eq.pending","select":"id,telegram_id,product_name,price,created_at","order":"created_at.asc","limit":"30"})
@@ -220,7 +301,7 @@ def admin_panel(chat):
     for o in pending: lines.append(f"#{o['id']} | کاربر {o['telegram_id']} | {o['product_name']} | {o['price']}")
     lines += ["","محصولات:"]
     for p in products: lines.append(f"#{p['id']} {p['name']} | فعال: {p['active']}")
-    lines += ["","دستورات مدیریت:","/addproduct نام|نوع|قیمت|حجمGB|روز","/addstock شناسه_محصول|متن_کانفیگ","/approve شناسه_سفارش","/reject شناسه_سفارش","/setusage شناسه_اشتراک|حجم_مصرفیGB"]
+    lines += ["","دستورات مدیریت:","/stats گزارش آماری","/user شناسه_تلگرام گزارش یک کاربر","/addproduct نام|نوع|قیمت|حجمGB|روز","/addstock شناسه_محصول|متن_کانفیگ","/approve شناسه_سفارش","/reject شناسه_سفارش","/setusage شناسه_اشتراک|حجم_مصرفیGB"]
     send(chat,"\n".join(lines))
 
 def admin_command(chat, text):
@@ -231,6 +312,9 @@ def admin_command(chat, text):
         return
     cmd,_,arg=text.partition(" ")
     if cmd=="/admin": admin_panel(chat); return
+    if cmd=="/stats": admin_stats(chat); return
+    if cmd=="/user":
+        admin_user_report(chat, arg); return
     if cmd=="/addproduct":
         parts=arg.split("|")
         if len(parts)!=5: send(chat,"فرمت: /addproduct نام|نوع|قیمت|حجمGB|روز"); return
@@ -278,7 +362,7 @@ def handle_message(message):
     user=message.get("from",{})
     text=(message.get("text") or "").strip()
     if not text: return
-    if text.startswith(("/admin","/addproduct","/addstock","/approve","/reject","/setusage")):
+    if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage")):
         admin_command(chat,text); return
     if text=="/start":
         if db_ready():
@@ -289,6 +373,7 @@ def handle_message(message):
         send(chat,welcome,menu()); return
     # Create or refresh a profile only when the database is configured.
     if db_ready(): profile_for(user)
+    log_event(user, "message", {"label": text[:80]})
     normalized=text.lower()
     if normalized in ("📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
     elif normalized in ("🛰 پروکسی تلگرام","/proxies","/proxy"): proxy_menu(chat)
@@ -314,6 +399,7 @@ def handle_callback(query):
             if kind not in ("configs","mtproto","socks5"):
                 answer_callback(query["id"],"درخواست نامعتبر"); return
             result=send_batch(chat,user.get("id"),kind)
+            log_event(user, kind, {"label": result[:160]})
             answer_callback(query["id"],result[:190])
             return
         if data.startswith("file:"):
@@ -323,6 +409,7 @@ def handle_callback(query):
                 answer_callback(query["id"],"فایل نامعتبر"); return
             answer_callback(query["id"],"در حال ارسال فایل…")
             send_document(chat,filename,"📡 فهرست به‌روز شده Afshin VPN Bot")
+            log_event(user, "file_download", {"label": filename})
             return
         if not db_ready():
             answer_callback(query["id"],"فروشگاه موقتاً غیرفعال است")
@@ -352,7 +439,9 @@ def main():
       {"command":"orders","description":"خریدهای من"},
       {"command":"subscriptions","description":"اشتراک‌های فعال"},
       {"command":"usage","description":"حجم و زمان باقی‌مانده"},
-      {"command":"admin","description":"پنل مدیریت"}
+      {"command":"admin","description":"پنل مدیریت"},
+      {"command":"stats","description":"گزارش آماری مدیریت"},
+      {"command":"user","description":"گزارش فعالیت یک کاربر"}
     ]
     api("setMyCommands",{"commands":json.dumps(commands,ensure_ascii=False),"language_code":"fa"})
     offset=int(OFFSET_FILE.read_text().strip()) if OFFSET_FILE.exists() and OFFSET_FILE.read_text().strip().isdigit() else 0
