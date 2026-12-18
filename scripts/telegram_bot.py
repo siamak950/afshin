@@ -238,7 +238,9 @@ def handle_message(message):
     elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
     elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
     elif normalized in ("📊 حجم و زمان باقی‌مانده","/usage"): subscriptions(chat,user)
-    elif normalized in ("📞 پشتیبانی","/support"): send(chat,"برای پشتیبانی به مدیر ربات پیام بده.",menu())
+    elif normalized in ("📞 پشتیبانی","/support"):
+        support_markup={"inline_keyboard":[[{"text":"💬 گفت‌وگو با ادمین پشتیبانی","url":"https://t.me/tootayana"}]]}
+        send(chat,"برای ارتباط مستقیم با ادمین پشتیبانی روی دکمه زیر بزن:",support_markup)
     elif normalized in ("/help","راهنما"): send(chat,"از منوی پایین برای حساب، فروشگاه و اشتراک‌ها استفاده کن.",menu())
     else: send(chat,"از دکمه‌های منو استفاده کن یا /start را بزن.",menu())
 
