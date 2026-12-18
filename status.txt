@@ -1,6 +1,4 @@
-Last successful refresh: 2026-12-18 16:25 UTC
+Last successful refresh: 2026-12-18 16:26 UTC
 Unique entries: 19682
-Sources configured: 35
-Sources failed: 1
-Source errors (other sources may still have succeeded):
-https://raw.githubusercontent.com/MahanKenway/Freedom-V2Ray/main/All_Configs_Sub.txt: HTTPError: HTTP Error 404: Not Found
+Sources configured: 34
+Sources failed: 0
