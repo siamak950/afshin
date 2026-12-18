@@ -33,7 +33,9 @@ def http_json(url, data=None, headers=None, method=None, timeout=35):
 def api(method, data=None, timeout=35):
     result = http_json(API + method, data, {"Content-Type":"application/json"}, timeout=timeout)
     if not result.get("ok"):
-        raise RuntimeError("Telegram API error: " + method)
+        description = result.get("description", "unknown Telegram API error")
+        code = result.get("error_code", "unknown")
+        raise RuntimeError(f"Telegram API error {code} in {method}: {description}")
     return result["result"]
 
 def db_ready():
@@ -336,6 +338,8 @@ def handle_callback(query):
 
 def main():
     if not TOKEN: raise SystemExit("TELEGRAM_BOT_TOKEN is missing.")
+    # This bot uses long polling. Remove a stale webhook without discarding queued updates.
+    api("deleteWebhook", {"drop_pending_updates": False}, timeout=20)
     me=api("getMe",timeout=20)
     print("Database mode: " + ("connected credentials configured" if db_ready() else "DISABLED (bot runs without database)"))
     print("Authenticated as @"+me.get("username","unknown"))
@@ -353,8 +357,19 @@ def main():
     api("setMyCommands",{"commands":json.dumps(commands,ensure_ascii=False),"language_code":"fa"})
     offset=int(OFFSET_FILE.read_text().strip()) if OFFSET_FILE.exists() and OFFSET_FILE.read_text().strip().isdigit() else 0
     deadline=time.monotonic()+230
+    retry_delay = 2
     while time.monotonic()<deadline:
-        updates=api("getUpdates",{"offset":offset,"timeout":20,"allowed_updates":json.dumps(["message","callback_query"])},timeout=30)
+        try:
+            updates=api("getUpdates",{"offset":offset,"timeout":20,"allowed_updates":json.dumps(["message","callback_query"])},timeout=30)
+            retry_delay = 2
+        except Exception as exc:
+            message = str(exc)
+            print(f"Polling connection failed: {type(exc).__name__}: {message}", flush=True)
+            if "Telegram API error 401" in message:
+                raise
+            time.sleep(retry_delay)
+            retry_delay = min(retry_delay * 2, 20)
+            continue
         for update in updates:
             offset=max(offset,int(update["update_id"])+1)
             try:
