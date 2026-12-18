@@ -740,51 +740,69 @@ def handle_callback(query):
             begin_admin_registration(chat)
             answer_callback(query["id"], "فرم ثبت‌نام باز شد")
             return
-        if data=="wallet:topup":
-        wallet_topup_start(chat); answer_callback(query["id"],"مبلغ شارژ را وارد کن"); return
-    if data=="wallet:history":
-        wallet_history(chat,user); answer_callback(query["id"],"گردش حساب"); return
-    if data.startswith(("wallet:approve:","wallet:reject:")):
-        if not is_admin(chat): answer_callback(query["id"],"فقط مدیر می‌تواند درخواست را بررسی کند"); return
-        action,_,raw_id=data.split(":",2); topup_id=int(raw_id)
-        if action=="approve":
-            result=db_rpc("approve_wallet_topup",{"p_topup_id":topup_id})
-            if isinstance(result,dict) and result.get("ok"):
-                send(chat,f"✅ شارژ #{topup_id} تأیید و به کیف پول اضافه شد.")
-                send(result["telegram_id"],f"🎉 کیف پول شما به مبلغ {int(result['amount']):,} تومان شارژ شد.",menu())
-                answer_callback(query["id"],"شارژ تأیید شد")
-            else: answer_callback(query["id"],"این درخواست قبلاً بررسی شده است")
-        else:
-            rows=db("wallet_topups","PATCH",{"id":f"eq.{topup_id}","status":"eq.pending"},{"status":"rejected","reviewed_at":datetime.now(timezone.utc).isoformat()},"return=representation")
-            if rows:
-                send(rows[0]["telegram_id"],f"❌ درخواست شارژ #{topup_id} رد شد.",menu())
-                answer_callback(query["id"],"درخواست رد شد")
-            else: answer_callback(query["id"],"این درخواست قبلاً بررسی شده است")
-        return
-    if data.startswith("admin:"):
+        if data == "wallet:topup":
+            wallet_topup_start(chat)
+            answer_callback(query["id"], "مبلغ شارژ را وارد کن")
+            return
+        if data == "wallet:history":
+            wallet_history(chat, user)
+            answer_callback(query["id"], "گردش حساب")
+            return
+        if data.startswith(("wallet:approve:", "wallet:reject:")):
             if not is_admin(chat):
-                answer_callback(query["id"],"دسترسی مدیریت نداری"); return
-            if data=="admin:home": admin_panel(chat); answer_callback(query["id"],"پنل مدیریت"); return
-            if data=="admin:users": admin_users_page(chat); answer_callback(query["id"],"فهرست کاربران"); return
-            if data=="admin:orders": admin_orders_page(chat); answer_callback(query["id"],"درخواست‌های خرید"); return
-            if data=="admin:settings": admin_settings_page(chat); answer_callback(query["id"],"تنظیمات"); return
-            if data=="admin:stats": admin_stats(chat); answer_callback(query["id"],"آمار"); return
+                answer_callback(query["id"], "فقط مدیر می‌تواند درخواست را بررسی کند")
+                return
+            action, _, raw_id = data.split(":", 2)
+            topup_id = int(raw_id)
+            if action == "approve":
+                result = db_rpc("approve_wallet_topup", {"p_topup_id": topup_id})
+                if isinstance(result, dict) and result.get("ok"):
+                    send(chat, f"✅ شارژ #{topup_id} تأیید و به کیف پول اضافه شد.")
+                    send(result["telegram_id"], f"🎉 کیف پول شما به مبلغ {int(result['amount']):,} تومان شارژ شد.", menu())
+                    answer_callback(query["id"], "شارژ تأیید شد")
+                else:
+                    answer_callback(query["id"], "این درخواست قبلاً بررسی شده است")
+            else:
+                rows = db("wallet_topups", "PATCH", {"id": f"eq.{topup_id}", "status": "eq.pending"}, {"status": "rejected", "reviewed_at": datetime.now(timezone.utc).isoformat()}, "return=representation")
+                if rows:
+                    send(rows[0]["telegram_id"], f"❌ درخواست شارژ #{topup_id} رد شد.", menu())
+                    answer_callback(query["id"], "درخواست رد شد")
+                else:
+                    answer_callback(query["id"], "این درخواست قبلاً بررسی شده است")
+            return
+        if data.startswith("admin:"):
+            if not is_admin(chat):
+                answer_callback(query["id"], "دسترسی مدیریت نداری")
+                return
+            if data == "admin:home":
+                admin_panel(chat); answer_callback(query["id"], "پنل مدیریت"); return
+            if data == "admin:users":
+                admin_users_page(chat); answer_callback(query["id"], "فهرست کاربران"); return
+            if data == "admin:orders":
+                admin_orders_page(chat); answer_callback(query["id"], "درخواست‌های خرید"); return
+            if data == "admin:settings":
+                admin_settings_page(chat); answer_callback(query["id"], "تنظیمات"); return
+            if data == "admin:stats":
+                admin_stats(chat); answer_callback(query["id"], "آمار"); return
             if data.startswith("admin:user:"):
-                admin_user_card(chat,data.split(":",2)[2]); answer_callback(query["id"],""); return
+                admin_user_card(chat, data.split(":", 2)[2]); answer_callback(query["id"], ""); return
             if data.startswith("admin:report:"):
-                admin_user_report(chat,data.split(":",2)[2]); answer_callback(query["id"],""); return
+                admin_user_report(chat, data.split(":", 2)[2]); answer_callback(query["id"], ""); return
             if data.startswith("admin:block:") or data.startswith("admin:unblock:"):
-                action,tid=data.split(":",2)[1:]
-                blocked=action=="block"
-                db("user_access","POST",payload={"telegram_id":tid,"blocked":blocked,"reason":"تغییر وضعیت از پنل مدیریت"},prefer="resolution=merge-duplicates,return=minimal")
-                try: send(tid,"⛔ دسترسی شما توسط مدیریت غیرفعال شد." if blocked else "✅ دسترسی شما دوباره فعال شد.")
-                except Exception: pass
-                admin_user_card(chat,tid); answer_callback(query["id"],"وضعیت دسترسی ذخیره شد"); return
+                action, tid = data.split(":", 2)[1:]
+                blocked = action == "block"
+                db("user_access", "POST", payload={"telegram_id": tid, "blocked": blocked, "reason": "تغییر وضعیت از پنل مدیریت"}, prefer="resolution=merge-duplicates,return=minimal")
+                try:
+                    send(tid, "⛔ دسترسی شما توسط مدیریت غیرفعال شد." if blocked else "✅ دسترسی شما دوباره فعال شد.")
+                except Exception:
+                    pass
+                admin_user_card(chat, tid); answer_callback(query["id"], "وضعیت دسترسی ذخیره شد"); return
             if data.startswith("admin:approve:"):
-                admin_command(chat,"/approve "+data.rsplit(":",1)[1]); answer_callback(query["id"],"درخواست بررسی شد"); return
+                admin_command(chat, "/approve " + data.rsplit(":", 1)[1]); answer_callback(query["id"], "درخواست بررسی شد"); return
             if data.startswith("admin:reject:"):
-                admin_command(chat,"/reject "+data.rsplit(":",1)[1]); answer_callback(query["id"],"درخواست بررسی شد"); return
-            answer_callback(query["id"],"دکمه نامعتبر"); return
+                admin_command(chat, "/reject " + data.rsplit(":", 1)[1]); answer_callback(query["id"], "درخواست بررسی شد"); return
+            answer_callback(query["id"], "دکمه نامعتبر")
+            return
         if data.startswith("get:"):
             kind=data.split(":",1)[1]
             if kind not in ("configs","mtproto","socks5"):
