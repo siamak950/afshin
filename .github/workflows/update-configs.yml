@@ -1,15 +1,15 @@
-name: Daily V2Ray config refresh
+name: V2Ray config refresh every 8 hours
 
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 */8 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: daily-config-refresh
+  group: config-refresh
   cancel-in-progress: false
 
 jobs:
@@ -22,13 +22,13 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Collect and deduplicate current public nodes
+      - name: Collect, validate format, and deduplicate public configs
         run: python scripts/update_configs.py
-      - name: Commit refreshed list
+      - name: Commit refreshed lists
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add configs.txt status.txt
+          git add configs.txt configs_base64.txt status.txt
           if git diff --cached --quiet; then
             echo "No changes to publish."
           else
