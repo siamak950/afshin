@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-ADMIN_ID = os.environ.get("ADMIN_TELEGRAM_ID", "").strip()
+ADMIN_ID = (os.environ.get("ADMIN_TELEGRAM_ID", "").strip() or os.environ.get("TELEGRAM_CHAT_ID", "").strip() or "279207339")
 DB_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 DB_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 API = f"https://api.telegram.org/bot{TOKEN}/"
@@ -107,9 +107,10 @@ def subscriptions(chat,user):
     for s in rows:
         total=s.get("total_gb")
         used=float(s.get("used_gb") or 0)
+        expired=bool(s.get("expires_at") and datetime.fromisoformat(s["expires_at"].replace("Z","+00:00")) <= datetime.now(timezone.utc))
         left=max(0,float(total)-used) if total is not None else None
         lines.append(f"سرویس: {s.get('service_type','VPN')} | وضعیت: {s.get('status')}\nحجم: {left:.2f} از {float(total):.2f} GB باقی‌مانده" if left is not None else f"سرویس: {s.get('service_type','VPN')} | حجم نامحدود\nوضعیت: {s.get('status')}")
-        lines.append(f"شروع: {fmt_date(s.get('starts_at'))}\nانقضا: {fmt_date(s.get('expires_at'))}")
+        lines.append(f"شروع: {fmt_date(s.get('starts_at'))}\nانقضا: {fmt_date(s.get('expires_at'))}\nوضعیت زمانی: {'منقضی شده' if expired else 'معتبر'}")
         if s.get("config_text"): lines.append("کانفیگ:\n"+s["config_text"][:1200])
         lines.append("━━━━━━━━━━━━━━")
     send(chat,"\n".join(lines),menu())
