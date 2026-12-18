@@ -10,8 +10,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
-ALLOWED_CHAT = str(os.environ["TELEGRAM_CHAT_ID"])
+TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+ALLOWED_CHAT = str(os.environ.get("TELEGRAM_CHAT_ID", ""))
 API = f"https://api.telegram.org/bot{TOKEN}/"
 OFFSET_FILE = Path("bot_offset.txt")
 BASE = "https://raw.githubusercontent.com/siamak950/afshin/master/"
@@ -79,6 +79,9 @@ def handle(message):
         send_text(chat, "دستور رو نشناختم. /help رو بفرست.")
 
 def main():
+    if not TOKEN or not ALLOWED_CHAT:
+        print("Telegram bot secrets are not configured; skipping.")
+        return
     offset = int(OFFSET_FILE.read_text().strip()) if OFFSET_FILE.exists() and OFFSET_FILE.read_text().strip().isdigit() else 0
     updates = api("getUpdates", {"offset": offset, "timeout": 1, "allowed_updates": json.dumps(["message"])}, timeout=10)
     for update in updates:
