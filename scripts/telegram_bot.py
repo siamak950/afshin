@@ -316,23 +316,23 @@ def wallet_page(chat,user):
     rows=db("wallets",params={"telegram_id":f"eq.{tid}","select":"balance","limit":"1"})
     balance=int(rows[0].get("balance") or 0) if rows else 0
     tx=db("wallet_transactions",params={"telegram_id":f"eq.{tid}","select":"amount,description,created_at","order":"created_at.desc","limit":"6"})
-    lines=["💰 کیف پول شما","━━━━━━━━━━━━━━",f"موجودی: {balance:,} تومان"]
+    lines=["💰 کیف پول شما","━━━━━━━━━━━━━━",f"موجودی: {balance:,} توکن"]
     for x in tx:
-        lines.append(f"• {int(x.get('amount') or 0):+,} تومان | {x.get('description') or 'تراکنش'} | {fmt_date(x.get('created_at'))}")
+        lines.append(f"• {int(x.get('amount') or 0):+,} توکن | {x.get('description') or 'تراکنش'} | {fmt_date(x.get('created_at'))}")
     markup={"inline_keyboard":[[{"text":"➕ شارژ کیف پول","callback_data":"wallet:topup"}],[{"text":"📜 گردش حساب","callback_data":"wallet:history"}]]}
     send(chat,"\\n".join(lines),markup)
 
 def wallet_topup_start(chat):
     USER_STATE.setdefault(str(chat),{})["wallet_topup_step"]="amount"
     save_user_state()
-    send(chat,"مبلغ شارژ را به تومان و فقط به‌صورت عدد وارد کن (حداقل ۱۰٬۰۰۰ تومان).")
+    send(chat,"مبلغ واریز را به تومان وارد کن (حداقل ۱۰٬۰۰۰ و فقط مضرب ۱٬۰۰۰). هر ۱٬۰۰۰ تومان = ۱ توکن.")
 
 def wallet_history(chat,user):
     tx=db("wallet_transactions",params={"telegram_id":f"eq.{user['id']}","select":"amount,description,created_at","order":"created_at.desc","limit":"30"})
     if not tx: send(chat,"هنوز تراکنشی ثبت نشده است.",menu()); return
     lines=["📜 گردش کیف پول"]
     for x in tx:
-        lines.append(f"{int(x.get('amount') or 0):+,} تومان | {x.get('description') or 'تراکنش'} | {fmt_date(x.get('created_at'))}")
+        lines.append(f"{int(x.get('amount') or 0):+,} توکن | {x.get('description') or 'تراکنش'} | {fmt_date(x.get('created_at'))}")
     send(chat,"\\n".join(lines),menu())
 
 def config_change_start(chat,user):
@@ -663,20 +663,20 @@ def handle_message(message):
             send(chat,f"✅ رسید ثبت شد. درخواست شارژ #{topup_id} در انتظار تأیید است.",menu())
             if ADMIN_ID:
                 markup={"inline_keyboard":[[{"text":"✅ تأیید شارژ","callback_data":f"wallet:approve:{topup_id}"},{"text":"❌ رد درخواست","callback_data":f"wallet:reject:{topup_id}"}]]}
-                send_photo(ADMIN_ID,photo_id,f"💰 شارژ #{topup_id} | کاربر {user['id']} | مبلغ {amount:,} تومان",markup)
+                send_photo(ADMIN_ID,photo_id,f"💰 شارژ #{topup_id} | کاربر {user['id']} | واریزی {amount:,} تومان | {amount//1000:,} توکن",markup)
             return
         return
     if state.get("wallet_topup_step")=="amount":
         value=text.replace(",","").replace("٬","").strip()
-        if not value.isdigit() or not 10000<=int(value)<=50000000:
-            send(chat,"مبلغ باید عددی بین ۱۰٬۰۰۰ تا ۵۰٬۰۰۰٬۰۰۰ تومان باشد."); return
+        if not value.isdigit() or not 10000<=int(value)<=50000000 or int(value)%1000:
+            send(chat,"مبلغ باید بین ۱۰٬۰۰۰ تا ۵۰٬۰۰۰٬۰۰۰ تومان و مضرب ۱٬۰۰۰ باشد."); return
         amount=int(value)
         card=db("bot_settings",params={"key":"eq.wallet_card","select":"value","limit":"1"})
         if not card:
             state.pop("wallet_topup_step",None); save_user_state()
             send(chat,"شماره کارت هنوز توسط مدیریت ثبت نشده است. با پشتیبانی تماس بگیر.",menu()); return
         state["wallet_topup_amount"]=amount; state["wallet_topup_step"]="receipt"; save_user_state()
-        send(chat,f"مبلغ: {amount:,} تومان\\nشماره کارت: {card[0]['value']}\\nپس از واریز، تصویر رسید را ارسال کن.")
+        send(chat,f"مبلغ واریز: {amount:,} تومان\\nاعتبار دریافتی: {amount//1000:,} توکن\\nشماره کارت: {card[0]['value']}\\nپس از واریز، تصویر رسید را ارسال کن.")
         return
     if state.get("config_change_step")=="reason":
         parts=text.split("|",1)
@@ -772,7 +772,7 @@ def handle_callback(query):
                 result = db_rpc("approve_wallet_topup", {"p_topup_id": topup_id})
                 if isinstance(result, dict) and result.get("ok"):
                     send(chat, f"✅ شارژ #{topup_id} تأیید و به کیف پول اضافه شد.")
-                    send(result["telegram_id"], f"🎉 کیف پول شما به مبلغ {int(result['amount']):,} تومان شارژ شد.", menu())
+                    send(result["telegram_id"], f"🎉 کیف پول شما {int(result.get('tokens', int(result['amount'])//1000)):,} توکن شارژ شد.", menu())
                     answer_callback(query["id"], "شارژ تأیید شد")
                 else:
                     answer_callback(query["id"], "این درخواست قبلاً بررسی شده است")
