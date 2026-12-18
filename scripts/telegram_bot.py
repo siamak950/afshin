@@ -461,6 +461,9 @@ def handle_message(message):
     if not text: return
     if admin_login_message(chat, text, message.get("message_id")):
         return
+    if text == "🔐 ورود مدیران":
+        begin_admin_login(chat)
+        return
     if text.startswith("/adminadd ") and str(chat) == ADMIN_ID:
         try: api("deleteMessage", {"chat_id":chat, "message_id":message.get("message_id")}, timeout=10)
         except Exception: pass
