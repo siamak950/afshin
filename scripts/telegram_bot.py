@@ -227,6 +227,10 @@ def handle_callback(query):
     chat=str(msg.get("chat",{}).get("id",""))
     user=query.get("from",{})
     try:
+        if not db_ready():
+            answer_callback(query["id"],"فروشگاه موقتاً غیرفعال است")
+            if chat: send(chat,"🛒 ثبت سفارش تا زمان اتصال پایگاه داده موقتاً غیرفعال است.",menu())
+            return
         if data.startswith("buy:"):
             request_purchase(chat,user,int(data.split(":",1)[1]))
             answer_callback(query["id"],"درخواست خرید ثبت شد")
