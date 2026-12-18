@@ -4,7 +4,7 @@ import json, os, time, urllib.parse, urllib.request
 from pathlib import Path
 
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-ALLOWED_CHAT = (os.environ.get("TELEGRAM_CHAT_ID", "").strip() or "9222523986")
+ALLOWED_CHAT = (os.environ.get("TELEGRAM_CHAT_ID", "").strip() or "279207339")
 API = f"https://api.telegram.org/bot{TOKEN}/"
 BASE = "https://raw.githubusercontent.com/siamak950/afshin/master/"
 OFFSET_FILE = Path("bot_offset.txt")
