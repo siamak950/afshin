@@ -41,3 +41,12 @@ This branch adds the additive database foundation for the requested Pro features
 - Seller submission and safe checkout/escrow are not enabled yet. Do not collect seller passwords or deduct wallet funds until atomic escrow, delivery verification, cancellation and refund flows are implemented.
 - Only list products/accounts whose transfer is permitted by the provider. Personal accounts and credentials must not be resold.
 - Apply `supabase/digital_marketplace_migration.sql` in Supabase before opening the marketplace.
+
+## Live auction price chart foundation
+- Added auction, bid-history and watcher tables, plus an atomic row-locked bid RPC.
+- Added a Telegram auction list entry, bid input, follow action and price-history chart image.
+- Chart images are refreshed on demand and sent to watchers when a new bid is accepted. Telegram messages cannot host a continuously animated chart; the bot sends updated chart images instead.
+- The chart image is rendered by QuickChart from timestamped bid history. Keep bid history public-facing to watchers only through the bot; do not expose service-role credentials.
+- Apply `supabase/auction_chart_migration.sql` before using auction browsing or bids.
+- Bid placement is not payment: wallet escrow, winner settlement, cancellation/refunds and seller onboarding must be implemented before real-money/token settlement.
+- Create auction rows as approved active listings only after seller and item checks. This initial UI does not yet include auction creation/moderation screens.
