@@ -850,8 +850,8 @@ def admin_config_package_page(chat, volume):
     if not products:
         send(chat,f"⛔ محصول {volume} گیگ پیدا نشد.",{"inline_keyboard":[[{"text":"⬅️ موجودی بسته‌ها","callback_data":"admin:stock"}]]}); return
     product=products[0]
-    items=db("inventory",params={"product_id":f"eq.{product['id']}","status":"eq.available","select":"id,config_text,created_at","order":"id.asc","limit":"50"})
-    subs=db("subscriptions",params={"service_type":"eq.VPN","status":"eq.active","total_gb":f"eq.{volume}","select":"id,telegram_id,order_id,total_gb,used_gb,config_text,created_at","order":"created_at.desc","limit":"50"})
+    items=db("inventory",params={"product_id":f"eq.{product['id']}","status":"eq.available","select":"id,config_text,created_at","order":"id.asc","limit":"15"})
+    subs=db("subscriptions",params={"service_type":"eq.VPN","status":"eq.active","total_gb":f"eq.{volume}","select":"id,telegram_id,order_id,total_gb,used_gb,config_text,created_at","order":"created_at.desc","limit":"15"})
     lines=[f"📦 مدیریت کانفیگ‌های بسته {volume} گیگ","━━━━━━━━━━━━━━",
            f"🟢 موجودی آماده: {len(items)} کانفیگ",
            f"👥 کانفیگ‌های فعال کاربران: {len(subs)}"]
@@ -1175,10 +1175,12 @@ def handle_message(message):
                 changed=db("inventory","PATCH",{"id":f"eq.{item_id}","status":"eq.available"},{"config_text":text},"return=representation")
                 volume_rows=db("products",params={"id":f"eq.{changed[0]['product_id']}","select":"volume_gb","limit":"1"}) if changed else []
             else:
+                before=db("subscriptions",params={"id":f"eq.{item_id}","status":"eq.active","select":"id,telegram_id,total_gb,config_text","limit":"1"})
                 changed=db("subscriptions","PATCH",{"id":f"eq.{item_id}","status":"eq.active"},{"config_text":text},"return=representation")
                 volume_rows=[{"volume_gb":changed[0].get("total_gb")} ] if changed else []
                 if changed:
-                    db("inventory","PATCH",{"assigned_to":f"eq.{changed[0]['telegram_id']}","status":"eq.assigned"},{"config_text":text},"return=minimal")
+                    old_config=(before[0].get("config_text") or "") if before else ""
+                    db("inventory","PATCH",{"assigned_to":f"eq.{changed[0]['telegram_id']}","status":"eq.assigned","config_text":f"eq.{old_config}"},{"config_text":text},"return=minimal")
                     try: send(changed[0]["telegram_id"],f"✏️ کانفیگ اشتراک #{item_id} توسط مدیریت به‌روزرسانی شد.\nکانفیگ جدید:\n{text[:3000]}")
                     except Exception: pass
             for key in ("admin_config_step","admin_config_kind","admin_config_id","admin_config_product_id"): state.pop(key,None)
