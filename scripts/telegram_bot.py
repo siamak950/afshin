@@ -554,14 +554,59 @@ def config_change_start(chat,user):
     lines.append("شماره اشتراک و دلیل تعویض را به این شکل بفرست: شماره | دلیل")
     send(chat,"\\n".join(lines))
 
+def ensure_config_packages():
+    """Create the four standard VPN packages if missing; safe to run repeatedly."""
+    if not db_ready():
+        raise RuntimeError("Supabase is not configured")
+    packages = [
+        (10, 100),
+        (20, 200),
+        (50, 300),
+        (100, 800),
+    ]
+    for volume, price in packages:
+        rows = db("products", params={
+            "volume_gb": f"eq.{volume}",
+            "service_type": "eq.VPN",
+            "select": "id",
+            "order": "id.asc",
+            "limit": "1"
+        })
+        product = {
+            "name": f"بسته کانفیگ {volume} گیگ",
+            "service_type": "VPN",
+            "price": price,
+            "volume_gb": volume,
+            "duration_days": None,
+            "active": True
+        }
+        if rows:
+            db("products", "PATCH", {"id": f"eq.{rows[0]['id']}"}, product, "return=minimal")
+        else:
+            db("products", "POST", payload=product, prefer="return=minimal")
+
+
 def shop(chat):
     if not db_ready():
         send(chat,"🛒 فروشگاه موقتاً غیرفعال است؛ اتصال پایگاه داده بعداً راه‌اندازی می‌شود.",menu()); return
-    products = db("products",params={"active":"eq.true","select":"id,name,service_type,price,volume_gb,duration_days","order":"created_at.desc"})
+    try:
+        ensure_config_packages()
+        products = db("products",params={"active":"eq.true","select":"id,name,service_type,price,volume_gb,duration_days","order":"created_at.asc"})
+    except Exception as exc:
+        print(f"Shop package initialization failed: {type(exc).__name__}: {exc}", flush=True)
+        send(chat,"⚠️ بارگذاری بسته‌های فروشگاه انجام نشد. اتصال Supabase و دسترسی جدول products را بررسی کن.",menu()); return
     if not products:
         send(chat,"🛒 فروشگاه فعلاً محصول فعالی ندارد. بعداً دوباره سر بزن.",menu()); return
     package_prices = {10:100, 20:200, 50:300, 100:800}
-    for p in products[:20]:
+    config_products = []
+    other_products = []
+    for p in products:
+        volume = int(float(p.get("volume_gb") or 0))
+        is_config_package = volume in package_prices and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ","vless","vmess"))
+        (config_products if is_config_package else other_products).append(p)
+    # Show the four standard packages first, in ascending volume order.
+    config_products.sort(key=lambda p: int(float(p.get("volume_gb") or 0)))
+    for p in (config_products + other_products)[:20]:
         volume = int(float(p.get("volume_gb") or 0))
         is_config_package = volume in package_prices and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ","vless","vmess"))
         price = package_prices[volume] if is_config_package else int(p.get("price") or 0)
