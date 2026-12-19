@@ -28,7 +28,7 @@ alter table public.chance_group_players enable row level security;
 
 create or replace function public.chance_group_join(p_telegram_id text,p_capacity integer,p_stake bigint,p_round_id bigint)
 returns jsonb language plpgsql security definer set search_path=public as $$
-declare w public.chance_game_wallets%rowtype; r public.chance_game_rooms%rowtype; room_id bigint; n integer;
+declare w public.chance_game_wallets%rowtype; r public.chance_group_rooms%rowtype; room_id bigint; n integer;
 begin
   if p_capacity not in (2,4,10,20,50,100) or p_stake not between 1 and 1000 then
     return jsonb_build_object('ok',false,'error','ظرفیت یا مبلغ نامعتبر است');
