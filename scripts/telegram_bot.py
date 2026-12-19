@@ -748,7 +748,7 @@ def admin_orders_page(chat):
     for o in rows:
         text=f"🛒 درخواست خرید #{o['id']}\\nکاربر: {o['telegram_id']}\\nمحصول: {o.get('product_name') or 'نامشخص'}\\nمبلغ: {o.get('price',0)}\\nتاریخ: {fmt_date(o.get('created_at'))}"
         markup={"inline_keyboard":[
-            [{"text":"✅ تأیید و ارسال کانفیگ","callback_data":f"admin:approve:{o['id']}"},{"text":"❌ رد درخواست","callback_data":f"admin:reject:{o['id']}"}],
+            [{"text":"✅ تأیید و ارسال محصول","callback_data":f"admin:approve:{o['id']}"},{"text":"❌ رد درخواست","callback_data":f"admin:reject:{o['id']}"}],
             [{"text":"👤 مشاهده کاربر","callback_data":f"admin:user:{o['telegram_id']}"}]
         ]}
         send(chat,text,markup)
@@ -767,6 +767,16 @@ def is_user_blocked(tid):
     except Exception as exc:
         print(f"User access check failed: {type(exc).__name__}: {exc}",flush=True)
         return False
+
+def product_delivery_file(product):
+    """Choose the exact downloadable file for the purchased product category."""
+    kind = " ".join(str(product.get(k) or "") for k in ("service_type", "name")).lower()
+    if any(key in kind for key in ("mtproto", "mt-proto", "تلگرام", "telegram proxy")):
+        return "mtproto.txt", "🛰 پروکسی‌های MTProto"
+    if any(key in kind for key in ("socks5", "socks 5", "socks", "سوکس")):
+        return "socks5.txt", "🔌 پروکسی‌های SOCKS5"
+    # VPN / V2Ray / Xray products are delivered from the config list.
+    return "configs.txt", "📥 کانفیگ‌های VPN"
 
 def admin_command(chat, text):
     if not is_admin(chat):
@@ -864,24 +874,44 @@ def admin_command(chat, text):
         orders=db("orders",params={"id":f"eq.{oid}","select":"*","limit":"1"})
         if not orders: send(chat,"سفارش پیدا نشد."); return
         order=orders[0]
+        if order.get("status") != "pending":
+            send(chat,"این سفارش قبلاً بررسی شده است."); return
         if cmd=="/reject":
-            db("orders","PATCH",{"id":f"eq.{oid}","status":"eq.pending"},{"status":"rejected"},"return=minimal")
-            send(order["telegram_id"],f"❌ سفارش #{oid} تأیید نشد."); send(chat,"سفارش رد شد."); return
+            changed=db("orders","PATCH",{"id":f"eq.{oid}","status":"eq.pending"},{"status":"rejected"},"return=representation")
+            if changed: send(order["telegram_id"],f"❌ سفارش #{oid} تأیید نشد.")
+            send(chat,"سفارش رد شد." if changed else "این سفارش قبلاً بررسی شده است."); return
+        products=db("products",params={"id":f"eq.{order['product_id']}","select":"*","limit":"1"})
+        if not products: send(chat,"⛔ محصول این سفارش پیدا نشد."); return
+        product=products[0]
+        delivery_file, delivery_title=product_delivery_file(product)
+        # Proxy categories are delivered directly from their matching list file;
+        # they do not consume VPN configuration inventory or create VPN subscriptions.
+        kind=" ".join(str(product.get(k) or "") for k in ("service_type","name")).lower()
+        is_proxy=delivery_file in ("mtproto.txt","socks5.txt")
+        if is_proxy:
+            changed=db("orders","PATCH",{"id":f"eq.{oid}","status":"eq.pending"},{"status":"approved"},"return=representation")
+            if not changed: send(chat,"این سفارش قبلاً بررسی شده است."); return
+            send(order["telegram_id"],f"🎉 سفارش #{oid} تأیید شد!\nمحصول: {order.get('product_name') or product.get('name')}\n\nفایل اختصاصی بخش {delivery_title} برایت ارسال می‌شود.",menu())
+            send_document(order["telegram_id"],delivery_file,f"🎁 سفارش #{oid} | {delivery_title}")
+            send(chat,f"✅ سفارش #{oid} تأیید شد و فایل {delivery_file} برای مشتری ارسال شد."); return
         stock=db("inventory",params={"product_id":f"eq.{order['product_id']}","status":"eq.available","select":"*","order":"id.asc","limit":"1"})
-        if not stock: send(chat,"⛔ برای این محصول کانفیگ موجود نیست. ابتدا /addstock بزن."); return
-        product=db("products",params={"id":f"eq.{order['product_id']}","select":"*","limit":"1"})[0]
+        if not stock: send(chat,"⛔ برای این محصول کانفیگ اختصاصی موجود نیست. ابتدا /addstock بزن."); return
         item=stock[0]
-        # Mark stock first to prevent accidental double assignment.
-        db("inventory","PATCH",{"id":f"eq.{item['id']}","status":"eq.available"},{"status":"assigned","assigned_to":order["telegram_id"]},"return=minimal")
+        # Reserve one unique config before activating the order.
+        reserved=db("inventory","PATCH",{"id":f"eq.{item['id']}","status":"eq.available"},{"status":"assigned","assigned_to":order["telegram_id"]},"return=representation")
+        if not reserved: send(chat,"⛔ این کانفیگ هم‌زمان به سفارش دیگری اختصاص داده شد؛ دوباره بررسی کن."); return
         expiry=None
         if product.get("duration_days"):
             from datetime import timedelta
             expiry=(datetime.now(timezone.utc)+timedelta(days=int(product["duration_days"]))).isoformat()
         sub={"telegram_id":order["telegram_id"],"order_id":oid,"service_type":product.get("service_type","VPN"),"total_gb":product.get("volume_gb"),"used_gb":0,"starts_at":datetime.now(timezone.utc).isoformat(),"expires_at":expiry,"status":"active","config_text":item["config_text"]}
         db("subscriptions","POST",payload=sub,prefer="return=minimal")
-        db("orders","PATCH",{"id":f"eq.{oid}","status":"eq.pending"},{"status":"approved"},"return=minimal")
-        send(order["telegram_id"],f"🎉 سفارش #{oid} تأیید شد!\n\nاشتراک شما فعال شد.\nنوع: {sub['service_type']}\nحجم: {product.get('volume_gb') or 'نامحدود'} GB\nمدت: {product.get('duration_days') or 'نامحدود'} روز\n\nکانفیگ:\n{item['config_text']}",menu())
-        send(chat,"✅ سفارش تأیید و کانفیگ ارسال شد."); return
+        changed=db("orders","PATCH",{"id":f"eq.{oid}","status":"eq.pending"},{"status":"approved"},"return=representation")
+        if not changed:
+            send(chat,"⚠️ وضعیت سفارش تغییر کرده؛ برای جلوگیری از ارسال تکراری، با پشتیبانی فنی بررسی کن."); return
+        send(order["telegram_id"],f"🎉 سفارش #{oid} تأیید شد!\n\nاشتراک شما فعال شد.\nنوع: {sub['service_type']}\nحجم: {product.get('volume_gb') or 'نامحدود'} GB\nمدت: {product.get('duration_days') or 'نامحدود'} روز\n\nکانفیگ اختصاصی:\n{item['config_text']}",menu())
+        send_document(order["telegram_id"],delivery_file,f"📦 فایل بخش خریداری‌شده | سفارش #{oid} | {delivery_title}")
+        send(chat,f"✅ سفارش #{oid} تأیید شد؛ اشتراک فعال و فایل {delivery_file} برای مشتری ارسال شد."); return
     if cmd=="/setusage":
         parts=arg.split("|")
         if len(parts)!=2: send(chat,"فرمت: /setusage شناسه_اشتراک|حجم_مصرفیGB"); return
