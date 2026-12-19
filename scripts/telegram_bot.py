@@ -112,9 +112,12 @@ def verify_admin_password(password, salt, expected):
     _, actual = password_hash(password, salt)
     return hmac.compare_digest(actual, expected)
 
+def is_primary_admin(chat):
+    return str(chat) == str(ADMIN_ID)
+
 def is_admin(chat):
     state = USER_STATE.get(str(chat), {})
-    if str(chat) == ADMIN_ID:
+    if is_primary_admin(chat):
         return not state.get("admin_main_logged_out", False)
     if not db_ready():
         return False
@@ -506,6 +509,11 @@ def admin_user_report(chat, telegram_id):
         send(chat, "⚠️ گزارش کاربر دریافت نشد. جدول activity_logs را در Supabase بررسی کن.")
 
 def admin_panel(chat):
+    if not is_primary_admin(chat):
+        pending=db("orders",params={"status":"eq.pending","select":"id","limit":"100"})
+        markup={"inline_keyboard":[[{"text":f"🛒 بررسی سفارش‌ها ({len(pending)})","callback_data":"admin:orders"}]]}
+        send(chat,"🟢 پنل مدیر معمولی\\n━━━━━━━━━━━━━━\\nدسترسی شما محدود به مشاهده و بررسی سفارش‌های خرید است.",markup)
+        return
     pending=db("orders",params={"status":"eq.pending","select":"id","limit":"100"})
     products=db("products",params={"select":"id","limit":"100"})
     lines=["🔐 پنل مدیریت Afshin VPN","━━━━━━━━━━━━━━",
@@ -578,6 +586,8 @@ def admin_command(chat, text):
         send(chat,"⚠️ پایگاه داده هنوز وصل نیست؛ دستورات مدیریت فروش و اشتراک موقتاً غیرفعال‌اند.")
         return
     cmd,_,arg=text.partition(" ")
+    if not is_primary_admin(chat) and cmd not in ("/admin", "/approve", "/reject"):
+        send(chat,"⛔ این دستور فقط برای مدیر اصلی فعال است."); return
     if cmd=="/admin": admin_panel(chat); return
     if cmd=="/setwalletcard":
         card=arg.strip()
@@ -815,7 +825,7 @@ def handle_callback(query):
             answer_callback(query["id"], "گردش حساب")
             return
         if data.startswith(("wallet:approve:", "wallet:reject:")):
-            if not is_admin(chat):
+            if not is_primary_admin(chat) or not is_admin(chat):
                 answer_callback(query["id"], "فقط مدیر می‌تواند درخواست را بررسی کند")
                 return
             _, action, raw_id = data.split(":", 2)
@@ -839,6 +849,9 @@ def handle_callback(query):
         if data.startswith("admin:"):
             if not is_admin(chat):
                 answer_callback(query["id"], "دسترسی مدیریت نداری")
+                return
+            if not is_primary_admin(chat) and data not in ("admin:home", "admin:orders") and not data.startswith(("admin:approve:", "admin:reject:")):
+                answer_callback(query["id"], "این بخش فقط برای مدیر اصلی فعال است")
                 return
             if data == "admin:home":
                 admin_panel(chat); answer_callback(query["id"], "پنل مدیریت"); return
