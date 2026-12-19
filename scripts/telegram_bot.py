@@ -1151,6 +1151,9 @@ def handle_message(message):
             return
         return
     if state.get("admin_usage_step")=="used_gb":
+        if text=="/cancel":
+            state.pop("admin_usage_step",None); state.pop("admin_usage_id",None); save_user_state()
+            send(chat,"ثبت مصرف لغو شد."); return
         if not is_primary_admin(chat):
             state.pop("admin_usage_step",None); state.pop("admin_usage_id",None); save_user_state()
             send(chat,"⛔ فقط مدیر اصلی می‌تواند مصرف را ثبت کند."); return
