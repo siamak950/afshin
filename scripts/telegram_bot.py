@@ -115,6 +115,93 @@ def verify_admin_password(password, salt, expected):
 def is_primary_admin(chat):
     return str(chat) == str(ADMIN_ID)
 
+def customer_authenticated(chat):
+    if is_primary_admin(chat) or is_admin(chat):
+        return True
+    if not db_ready(): return False
+    try:
+        now = datetime.now(timezone.utc).isoformat()
+        sessions = db("customer_sessions", params={"telegram_id":f"eq.{chat}","expires_at":f"gt.{now}","select":"telegram_id","limit":"1"})
+        accounts = db("customer_accounts", params={"telegram_id":f"eq.{chat}","active":"eq.true","select":"telegram_id","limit":"1"}) if sessions else []
+        return bool(sessions and accounts)
+    except Exception as exc:
+        print(f"Customer session check failed: {type(exc).__name__}: {exc}", flush=True)
+        return False
+
+def begin_customer_access(chat):
+    markup={"inline_keyboard":[
+        [{"text":"🔑 ورود مشتریان","callback_data":"customer:login"}],
+        [{"text":"📝 ساخت حساب مشتری","callback_data":"customer:register"}]
+    ]}
+    send(chat,"🔐 برای استفاده از حساب، خریدها و کیف پول وارد شو یا حساب مشتری بساز.\n\nحساب جدید به همین شناسه تلگرام متصل می‌شود و سوابق قبلی‌ات حفظ خواهد شد.",markup)
+
+def customer_registration_message(chat,text,message_id=None):
+    state=USER_STATE.setdefault(str(chat),{})
+    step=state.get("customer_register_step")
+    if not step: return False
+    if step=="username":
+        username=text.strip().lower()
+        if not (3<=len(username)<=32) or not all(ch.isascii() and (ch.isalnum() or ch=="_") for ch in username):
+            send(chat,"نام کاربری معتبر نیست. فقط حروف انگلیسی، عدد و _ و بین ۳ تا ۳۲ کاراکتر مجاز است:")
+            return True
+        state["customer_register_username"]=username
+        state["customer_register_step"]="password"
+        save_user_state()
+        send(chat,"حالا رمز عبور را بفرست (حداقل ۱۰ کاراکتر). پیام رمز برای حذف از چت تلاش می‌شود.")
+        return True
+    if message_id:
+        try: api("deleteMessage",{"chat_id":chat,"message_id":message_id},timeout=10)
+        except Exception: pass
+    username=state.get("customer_register_username","")
+    state.pop("customer_register_step",None); state.pop("customer_register_username",None); save_user_state()
+    if len(text)<10 or len(text)>256:
+        send(chat,"⛔ رمز باید بین ۱۰ تا ۲۵۶ کاراکتر باشد. دوباره ثبت‌نام را شروع کن.",menu()); return True
+    try:
+        existing=db("customer_accounts",params={"or":f"(username.eq.{username},telegram_id.eq.{chat})","select":"username,telegram_id","limit":"1"})
+        if existing:
+            send(chat,"⛔ برای این تلگرام قبلاً حساب ساخته شده یا نام کاربری متعلق به شخص دیگری است. از گزینه ورود استفاده کن.",menu())
+            begin_customer_access(chat); return True
+        salt,digest=password_hash(text)
+        db("customer_accounts","POST",payload={"username":username,"telegram_id":str(chat),"password_salt":salt,"password_hash":digest,"active":True},prefer="return=minimal")
+        expiry=datetime.fromtimestamp(time.time()+8*60*60,timezone.utc).isoformat()
+        db("customer_sessions","POST",payload={"telegram_id":str(chat),"expires_at":expiry},prefer="resolution=merge-duplicates,return=minimal")
+        USER_STATE.setdefault(str(chat),{}).pop("bot_logged_out",None); save_user_state()
+        send(chat,"✅ حساب مشتری ساخته شد و وارد شدی. سوابق قبلی، خریدها و کیف پول متصل به همین تلگرام حفظ شده‌اند.",menu())
+        send_role_menu(chat)
+    except Exception as exc:
+        print(f"Customer registration failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ ثبت‌نام انجام نشد. جدول‌های customer_accounts و customer_sessions را در Supabase ایجاد کن.",menu())
+    return True
+
+def customer_login_message(chat,text,message_id=None):
+    state=USER_STATE.setdefault(str(chat),{})
+    step=state.get("customer_login_step")
+    if not step: return False
+    if step=="username":
+        username=text.strip().lower()
+        if not username or len(username)>64:
+            send(chat,"نام کاربری معتبر نیست. دوباره وارد کن:"); return True
+        state["customer_login_username"]=username; state["customer_login_step"]="password"; save_user_state()
+        send(chat,"حالا رمز عبور را وارد کن. پیام رمز برای حذف از چت تلاش می‌شود.")
+        return True
+    if message_id:
+        try: api("deleteMessage",{"chat_id":chat,"message_id":message_id},timeout=10)
+        except Exception: pass
+    username=state.get("customer_login_username","")
+    state.pop("customer_login_step",None); state.pop("customer_login_username",None)
+    try:
+        rows=db("customer_accounts",params={"username":f"eq.{username}","telegram_id":f"eq.{chat}","active":"eq.true","select":"password_salt,password_hash","limit":"1"})
+        if not rows or not verify_admin_password(text,rows[0].get("password_salt",""),rows[0].get("password_hash","")):
+            save_user_state(); send(chat,"⛔ نام کاربری یا رمز اشتباه است، یا حساب به شناسه تلگرام شما متصل نیست.",menu()); begin_customer_access(chat); return True
+        expiry=datetime.fromtimestamp(time.time()+8*60*60,timezone.utc).isoformat()
+        db("customer_sessions","POST",payload={"telegram_id":str(chat),"expires_at":expiry},prefer="resolution=merge-duplicates,return=minimal")
+        USER_STATE.setdefault(str(chat),{}).pop("bot_logged_out",None); save_user_state()
+        send(chat,"✅ با موفقیت وارد حساب شدی. سوابق و خریدهای قبلی‌ات حفظ شده‌اند.",menu()); send_role_menu(chat)
+    except Exception as exc:
+        print(f"Customer login failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ ورود انجام نشد. کمی بعد دوباره تلاش کن.",menu())
+    return True
+
 def is_admin(chat):
     state = USER_STATE.get(str(chat), {})
     if is_primary_admin(chat):
@@ -296,6 +383,7 @@ def perform_logout(chat):
     if db_ready():
         try:
             db("admin_sessions", "DELETE", {"telegram_id": f"eq.{tid}"})
+            db("customer_sessions", "DELETE", {"telegram_id": f"eq.{tid}"})
         except Exception as exc:
             print(f"Session logout failed: {type(exc).__name__}: {exc}", flush=True)
     save_user_state()
@@ -367,9 +455,8 @@ def fmt_date(value):
     except Exception: return str(value)
 
 def account(chat, user):
-    state = USER_STATE.get(str(chat), {})
-    if state.get("bot_logged_out", False):
-        send(chat, "🔒 از حساب خارج شده‌ای. برای فعال‌کردن دوباره نشست، دستور /start را بزن.", menu())
+    if not customer_authenticated(chat):
+        begin_customer_access(chat)
         return
     if str(chat) != str(user.get("id", "")):
         send(chat, "🔒 برای حفظ حریم خصوصی، مشاهده حساب فقط در گفت‌وگوی خصوصی با ربات امکان‌پذیر است.", menu())
@@ -736,6 +823,23 @@ def handle_message(message):
     if text in ("🚪 خروج از حساب کاربری", "/logout"):
         perform_logout(chat)
         return
+    if text == "/start":
+        if is_primary_admin(chat):
+            USER_STATE.setdefault(str(chat),{}).pop("admin_main_logged_out",None)
+            save_user_state()
+            send(chat,"🌟 خوش آمدی. پنل مدیریت آماده است.",menu()); send_role_menu(chat); admin_panel(chat); return
+        if db_ready(): profile_for(user)
+        if customer_authenticated(chat):
+            send(chat,"🌟 خوش برگشتی! نشست حساب مشتری فعال است.",menu()); send_role_menu(chat)
+        else:
+            send(chat,"🌟 به Afshin VPN Manager خوش آمدی! برای ادامه وارد حساب شو یا حساب مشتری بساز.",menu()); begin_customer_access(chat)
+        return
+    if customer_login_message(chat,text,message.get("message_id")): return
+    if customer_registration_message(chat,text,message.get("message_id")): return
+    if not is_primary_admin(chat) and not is_admin(chat) and not customer_authenticated(chat):
+        if text == "🔐 ورود مدیران":
+            begin_admin_login(chat); return
+        begin_customer_access(chat); return
     if not text:
         if message.get("photo") and state.get("wallet_topup_step")=="receipt":
             amount=int(state.get("wallet_topup_amount") or 0)
@@ -789,18 +893,6 @@ def handle_message(message):
         except Exception: pass
     if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage","/setsupport","/setwalletcard","/topups")):
         admin_command(chat,text); return
-    if text=="/start":
-        start_state = USER_STATE.setdefault(str(chat), {})
-        start_state.pop("admin_main_logged_out", None)
-        start_state.pop("bot_logged_out", None)
-        save_user_state()
-        if db_ready():
-            profile_for(user)
-            welcome="🌟 به Afshin VPN Manager خوش آمدی!\nحساب کاربری اختصاصی شما ساخته شد. از منوی زیر استفاده کن."
-        else:
-            welcome="🌟 به Afshin VPN Manager خوش آمدی!\nربات فعال است. بعضی امکانات مثل حساب، فروشگاه و خریدها تا زمان اتصال پایگاه داده موقتاً غیرفعال هستند."
-        log_event(user, "start", {"label": "شروع ربات"})
-        send(chat,welcome,menu()); send_role_menu(chat); return
     # Create or refresh a profile only when the database is configured.
     if db_ready(): profile_for(user)
     known_actions = {"👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
@@ -833,7 +925,17 @@ def handle_callback(query):
             perform_logout(chat)
             answer_callback(query["id"], "از نشست ربات خارج شدی")
             return
+        if data == "customer:register":
+            state=USER_STATE.setdefault(str(chat),{}); state["customer_register_step"]="username"; state.pop("customer_register_username",None); save_user_state()
+            send(chat,"📝 ساخت حساب مشتری\nیک نام کاربری انگلیسی انتخاب کن (۳ تا ۳۲ حرف/عدد یا _):")
+            answer_callback(query["id"],"فرم ثبت‌نام باز شد"); return
+        if data == "customer:login":
+            state=USER_STATE.setdefault(str(chat),{}); state["customer_login_step"]="username"; state.pop("customer_login_username",None); save_user_state()
+            send(chat,"🔑 ورود مشتریان\nنام کاربری حسابت را وارد کن:")
+            answer_callback(query["id"],"فرم ورود باز شد"); return
         if data == "customer:account":
+            if not customer_authenticated(chat):
+                answer_callback(query["id"],"ابتدا وارد حساب مشتری شو"); begin_customer_access(chat); return
             # The account view is always scoped to the Telegram ID of the caller.
             if str(user.get("id", "")) != str(chat):
                 answer_callback(query["id"], "دسترسی نامعتبر")
@@ -919,6 +1021,8 @@ def handle_callback(query):
                 admin_command(chat, "/reject " + data.rsplit(":", 1)[1]); answer_callback(query["id"], "درخواست بررسی شد"); return
             answer_callback(query["id"], "دکمه نامعتبر")
             return
+        if not customer_authenticated(chat):
+            answer_callback(query["id"],"ابتدا وارد حساب مشتری شو"); begin_customer_access(chat); return
         if data.startswith("get:"):
             kind=data.split(":",1)[1]
             if kind not in ("configs","mtproto","socks5"):
