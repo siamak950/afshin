@@ -539,7 +539,7 @@ def chance_submit_bet(chat,text):
           "p_bucket":int(state["chance_bet_bucket"]),"p_wager":int(raw)})
         state.pop("chance_bet_step",None); state.pop("chance_bet_round",None); state.pop("chance_bet_bucket",None); save_user_state()
         if result.get("ok"):
-            send(chat,f"✅ پیش‌بینی ثبت شد!\nمحدوده: {CHANCE_BUCKETS[int(state.get('chance_bet_bucket',0))] if False else 'انتخاب ثبت‌شده'}\nشرط: {int(raw)} امتیاز\nموجودی باقی‌مانده: {int(result.get('points',0)):,} امتیاز")
+            send(chat,f"✅ پیش‌بینی ثبت شد!\nمحدوده: {CHANCE_BUCKETS[chosen_bucket]}\nشرط: {int(raw)} امتیاز\nموجودی باقی‌مانده: {int(result.get('points',0)):,} امتیاز")
         else: send(chat,"⛔ "+str(result.get("error","ثبت پیش‌بینی انجام نشد")))
         chance_home(chat,{"id":int(chat)})
     except Exception as exc:
