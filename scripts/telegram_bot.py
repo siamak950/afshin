@@ -1741,6 +1741,23 @@ def handle_message(message):
         else:
             send(chat,"🌟 به Afshin VPN Manager خوش آمدی! برای ادامه وارد حساب شو یا حساب مشتری بساز.",menu()); begin_customer_access(chat)
         return
+    if state.get("market_order_receipt_listing_id"):
+        if text=="/cancel":
+            state.pop("market_order_receipt_listing_id",None); save_user_state(); send(chat,"ثبت سفارش لغو شد."); return
+        if len(text)<8 or len(text)>1500:
+            send(chat,"متن رسید باید بین ۸ تا ۱۵۰۰ نویسه باشد. دوباره بفرست یا /cancel بزن."); return
+        try:
+            lid=int(state["market_order_receipt_listing_id"])
+            items=db("digital_market_listings",params={"id":f"eq.{lid}","status":"eq.active","select":"id,title,seller_telegram_id,price_toman","limit":"1"})
+            if not items: raise RuntimeError("listing unavailable")
+            item=items[0]
+            created=db("digital_market_orders","POST",payload={"listing_id":lid,"buyer_telegram_id":str(chat),"seller_telegram_id":str(item["seller_telegram_id"]),"price_toman":int(item["price_toman"]),"receipt_text":text,"status":"awaiting_admin"},prefer="return=representation")
+            oid=created[0]["id"]; state.pop("market_order_receipt_listing_id",None); save_user_state()
+            send(chat,"سفارش #{} ثبت شد. رسید برای مدیر ارسال شد. پس از تأیید واریز، تحویل محصول شروع می‌شود.".format(oid))
+            if ADMIN_ID: send(ADMIN_ID,"رسید سفارش بازار #{}\nمحصول: {}\nمبلغ: {:,} تومان\nخریدار: {}\nفروشنده: {}\n\nرسید:\n{}".format(oid,item["title"],int(item["price_toman"]),chat,item["seller_telegram_id"],text[:1200]),{"inline_keyboard":[[{"text":"🛒 بررسی سفارش‌ها","callback_data":"admin:market:orders"}]]})
+        except Exception as exc:
+            print("Marketplace receipt failed: {}".format(exc),flush=True); send(chat,"ثبت سفارش انجام نشد. کمی بعد دوباره تلاش کن.")
+        return
     if state.get("market_sell_step") == "details":
         if text == "/cancel":
             state.pop("market_sell_step",None); state.pop("market_sell_category",None); save_user_state()
