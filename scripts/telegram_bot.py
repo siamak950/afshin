@@ -658,22 +658,26 @@ def request_purchase(chat,user,product_id,quantity=1):
     except Exception as exc:
         print(f"Automatic purchase RPC failed: {type(exc).__name__}: {exc}", flush=True)
         send(chat,"⚠️ خرید خودکار فعلاً در دسترس نیست. لطفاً چند دقیقه بعد دوباره تلاش کن.",menu())
-        return
+        return "error"
     if not isinstance(result,dict) or not result.get("ok"):
         error=result.get("error","unknown") if isinstance(result,dict) else "unknown"
         if error=="insufficient_balance":
-            send(chat,f"💳 موجودی کیف پول کافی نیست.\nموجودی فعلی: {int(result.get('balance',0)):,} توکن\nمبلغ موردنیاز: {int(result.get('required',0)):,} توکن\n\nابتدا کیف پولت را شارژ کن.",menu())
+            markup={"inline_keyboard":[[{"text":"➕ شارژ کیف پول","callback_data":"wallet:topup"}]]}
+            send(chat,f"💳 موجودی کیف پول کافی نیست.\\nموجودی فعلی: {int(result.get('balance',0)):,} توکن\\nمبلغ موردنیاز: {int(result.get('required',0)):,} توکن\\n\\nبرای تکمیل خرید، ابتدا کیف پولت را شارژ کن.",markup)
+            return "insufficient_balance"
         elif error=="out_of_stock":
             send(chat,"⛔ موجودی کانفیگ این بسته برای تعداد انتخابی کافی نیست. تعداد کاربران را کمتر کن یا بعداً دوباره امتحان کن.",menu())
+            return "out_of_stock"
         elif error=="product_unavailable":
             send(chat,"⛔ این محصول دیگر در دسترس نیست.",menu())
+            return "product_unavailable"
         else:
             send(chat,"⛔ خرید انجام نشد. هیچ مبلغی از کیف پول کم نشده است.",menu())
-        return
+            return "error"
     orders=result.get("orders") or []
     if not orders:
         send(chat,"⛔ خریدی ثبت نشد. اگر مبلغی از کیف پول کم شده، با پشتیبانی تماس بگیر.",menu())
-        return
+        return "error"
     total=int(result.get("charged",0))
     remaining=int(result.get("balance",0))
     product_name=result.get("product_name","بسته خریداری‌شده")
@@ -682,18 +686,19 @@ def request_purchase(chat,user,product_id,quantity=1):
         config_text=item.get("config_text")
         if config_text:
             send(chat,
-                 f"🎉 خرید شما با موفقیت انجام شد!\n"
-                 f"شماره سفارش: #{order_id}\n"
-                 f"محصول: {item.get('product_name',product_name)}\n"
-                 f"\nکانفیگ اختصاصی شما:\n{config_text}",menu())
+                 f"🎉 خرید شما با موفقیت انجام شد!\\n"
+                 f"شماره سفارش: #{order_id}\\n"
+                 f"محصول: {item.get('product_name',product_name)}\\n"
+                 f"\\nکانفیگ اختصاصی شما:\\n{config_text}",menu())
         else:
             product_info=db("products",params={"id":f"eq.{product_id}","select":"*","limit":"1"})
             product=product_info[0] if product_info else {"name":product_name}
             delivery_file,delivery_title=product_delivery_file(product)
-            send(chat,f"🎉 خرید شما با موفقیت انجام شد!\nشماره سفارش: #{order_id}\nمحصول: {product_name}\n\nفایل خریداری‌شده در حال ارسال است.",menu())
+            send(chat,f"🎉 خرید شما با موفقیت انجام شد!\\nشماره سفارش: #{order_id}\\nمحصول: {product_name}\\n\\nفایل خریداری‌شده در حال ارسال است.",menu())
             send_document(chat,delivery_file,f"🎁 سفارش #{order_id} | {delivery_title}")
     log_event(user,"purchase",{"label":product_name,"quantity":len(orders),"total_tokens":total,"order_ids":[x.get("order_id") for x in orders]})
-    send(chat,f"✅ پرداخت و فعال‌سازی خودکار انجام شد.\nتعداد کاربران: {len(orders)}\nمبلغ کسرشده: {total:,} توکن\nموجودی باقی‌مانده: {remaining:,} توکن",menu())
+    send(chat,f"✅ پرداخت و فعال‌سازی خودکار انجام شد.\\nتعداد کاربران: {len(orders)}\\nمبلغ کسرشده: {total:,} توکن\\nموجودی باقی‌مانده: {remaining:,} توکن",menu())
+    return "success"
 
 def admin_stats(chat):
     if not db_ready():
@@ -1252,8 +1257,17 @@ def handle_callback(query):
             return
         if data.startswith("buy:"):
             parts=data.split(":")
-            request_purchase(chat,user,int(parts[1]),int(parts[2]) if len(parts)>2 else 1)
-            answer_callback(query["id"],"درخواست خرید ثبت شد")
+            status=request_purchase(chat,user,int(parts[1]),int(parts[2]) if len(parts)>2 else 1)
+            if status=="success":
+                answer_callback(query["id"],"خرید با موفقیت انجام شد")
+            elif status=="insufficient_balance":
+                answer_callback(query["id"],"موجودی کافی نیست؛ کیف پول را شارژ کن")
+            elif status=="out_of_stock":
+                answer_callback(query["id"],"موجودی این بسته کافی نیست")
+            elif status=="product_unavailable":
+                answer_callback(query["id"],"این محصول در دسترس نیست")
+            else:
+                answer_callback(query["id"],"خرید انجام نشد؛ پیام ربات را بررسی کن")
         else: answer_callback(query["id"],"درخواست نامعتبر")
     except Exception as exc:
         answer_callback(query["id"],"خطا در ثبت درخواست")
