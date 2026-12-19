@@ -216,6 +216,7 @@ def admin_login_message(chat, text, message_id=None):
         db("admin_sessions", "POST", payload={"telegram_id":str(chat), "expires_at":expiry}, prefer="resolution=merge-duplicates,return=minimal")
         save_user_state()
         send(chat, "✅ ورود مدیر با موفقیت انجام شد. دسترسی مدیریت تا ۸ ساعت فعال است.", menu())
+        send_role_menu(chat)
         admin_panel(chat)
     else:
         try: db("admin_sessions", "DELETE", {"telegram_id":f"eq.{chat}"})
@@ -274,6 +275,22 @@ def send_batch(chat, user_id, kind):
     save_user_state()
     return f"✅ {len(selected)} مورد جدید ارسال شد. هیچ‌کدام از موارد قبلی تکرار نشده‌اند. بسته بعدی ۱۰ دقیقه دیگر در دسترس است."
 
+
+def send_role_menu(chat):
+    """Show a role-colored visual menu inside the bot chat."""
+    if str(chat) == ADMIN_ID:
+        color, role = "0756b8", "مدیر اصلی"
+    elif is_admin(chat):
+        color, role = "168447", "مدیر"
+    else:
+        color, role = "151515", "مشتری"
+    photo = f"https://placehold.co/900x500/{color}/ffffff/png?text=AFSHIN+VPN+%7C+{urllib.parse.quote(role)}"
+    markup = {"inline_keyboard":[[{"text":"🚪 خروج از حساب مدیریت" if role != "مشتری" else "↩️ بازگشت به منوی اصلی","callback_data":"admin:logout"}]]}
+    try:
+        send_photo(chat, photo, f"🌐 منوی {role}\nاز دکمه‌های منوی پایین برای استفاده از ربات استفاده کن.", markup)
+    except Exception as exc:
+        print(f"Role menu image failed: {type(exc).__name__}: {exc}", flush=True)
+        send(chat, f"🌐 منوی {role}", menu())
 
 def menu():
     return {"keyboard":[
@@ -713,7 +730,7 @@ def handle_message(message):
         else:
             welcome="🌟 به Afshin VPN Manager خوش آمدی!\nربات فعال است. بعضی امکانات مثل حساب، فروشگاه و خریدها تا زمان اتصال پایگاه داده موقتاً غیرفعال هستند."
         log_event(user, "start", {"label": "شروع ربات"})
-        send(chat,welcome,menu()); return
+        send(chat,welcome,menu()); send_role_menu(chat); return
     # Create or refresh a profile only when the database is configured.
     if db_ready(): profile_for(user)
     known_actions = {"👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
@@ -742,6 +759,23 @@ def handle_callback(query):
     chat=str(msg.get("chat",{}).get("id",""))
     user=query.get("from",{})
     try:
+        if data == "admin:logout":
+            if str(chat) == ADMIN_ID:
+                answer_callback(query["id"], "دسترسی مدیر اصلی با شناسه ثابت تنظیم شده و از این دکمه خارج نمی‌شود")
+                send(chat, "برای امنیت، خروج واقعی مدیر اصلی نیازمند تغییر روش ورود مدیر اصلی است. این دکمه فقط منو را می‌بندد.", menu())
+                return
+            try:
+                db("admin_sessions", "DELETE", {"telegram_id": f"eq.{chat}"})
+            except Exception as exc:
+                print(f"Admin logout failed: {type(exc).__name__}: {exc}", flush=True)
+            state = USER_STATE.setdefault(str(chat), {})
+            for key in ("admin_login_step", "admin_login_username", "admin_register_step", "admin_register_username"):
+                state.pop(key, None)
+            save_user_state()
+            answer_callback(query["id"], "از حساب مدیریت خارج شدی")
+            send(chat, "✅ از حساب مدیریت خارج شدی. برای ورود دوباره از بخش مدیران استفاده کن.", menu())
+            send_role_menu(chat)
+            return
         if data == "admin:login":
             state = USER_STATE.setdefault(str(chat), {})
             state["admin_login_step"] = "username"
