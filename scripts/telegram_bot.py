@@ -312,9 +312,16 @@ def send_role_menu(chat):
     else:
         color, role = "151515", "مشتری"
     photo = f"https://placehold.co/900x500/{color}/ffffff/png?text=AFSHIN+VPN+%7C+{urllib.parse.quote(role)}"
-    markup = {"inline_keyboard":[[{"text":"🚪 خروج از حساب مدیریت" if role != "مشتری" else "↩️ بازگشت به منوی اصلی","callback_data":"admin:logout"}]]}
+    if role == "مشتری":
+        markup = {"inline_keyboard":[
+            [{"text":"👤 مشاهده حساب کاربری خودم","callback_data":"customer:account"}]
+        ]}
+        caption = "🌐 منوی مشتری\nدسترسی این بخش فقط برای مشاهده حساب کاربری خودت است."
+    else:
+        markup = {"inline_keyboard":[[{"text":"🚪 خروج از حساب مدیریت","callback_data":"admin:logout"}]]}
+        caption = f"🌐 منوی {role}\nاز دکمه‌های منوی پایین برای استفاده از ربات استفاده کن."
     try:
-        send_photo(chat, photo, f"🌐 منوی {role}\nاز دکمه‌های منوی پایین برای استفاده از ربات استفاده کن.", markup)
+        send_photo(chat, photo, caption, markup)
     except Exception as exc:
         print(f"Role menu image failed: {type(exc).__name__}: {exc}", flush=True)
         send(chat, f"🌐 منوی {role}", menu())
@@ -803,6 +810,14 @@ def handle_callback(query):
         if data in ("account:logout", "admin:logout"):
             perform_logout(chat)
             answer_callback(query["id"], "از نشست ربات خارج شدی")
+            return
+        if data == "customer:account":
+            # The account view is always scoped to the Telegram ID of the caller.
+            if str(user.get("id", "")) != str(chat):
+                answer_callback(query["id"], "دسترسی نامعتبر")
+                return
+            account(chat, user)
+            answer_callback(query["id"], "حساب کاربری خودت")
             return
         if data == "admin:login":
             state = USER_STATE.setdefault(str(chat), {})
