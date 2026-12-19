@@ -578,8 +578,9 @@ def chance_admin_player_start(chat):
 
 def chance_group_menu(chat):
     caps=[2,4,10,20,50,100]
+    entry=int(chance_admin_settings().get("group_entry_points") or 10)
     markup={"inline_keyboard":[[{"text":f"👥 مسابقه {n} نفره","callback_data":f"chance:group:cap:{n}"}] for n in caps]+[[{"text":"🔙 بازگشت","callback_data":"chance:home"}]]}
-    send(chat,"👥 مسابقات گروهی\n━━━━━━━━━━━━━━\nظرفیت اتاق را انتخاب کن. افراد با ظرفیت و مبلغ ورودی یکسان در یک اتاق قرار می‌گیرند.\n\nورودی فقط از امتیاز رایگان بازی کسر می‌شود؛ توکن کیف پول اصلی قابل استفاده نیست.",markup)
+    send(chat,f"👥 مسابقات گروهی\n━━━━━━━━━━━━━━\nظرفیت اتاق را انتخاب کن. مبلغ ورود فعلی {entry:,} امتیاز است.\n\nورودی فقط از امتیاز رایگان بازی کسر می‌شود؛ توکن کیف پول اصلی قابل استفاده نیست.",markup)
 
 def chance_group_page(chat,room_id):
     try:
@@ -1546,7 +1547,8 @@ def handle_message(message):
             return
         return
     if chance_group_submit_stake(chat,text): return
-    if chance_submit_bet(chat,text): return\n    if state.get("chance_admin_step"):
+    if chance_submit_bet(chat,text): return
+    if state.get("chance_admin_step"):
         if not is_primary_admin(chat):
             state.pop("chance_admin_step",None); save_user_state(); send(chat,"⛔ فقط مدیر اصلی مجاز است."); return
         step=state.get("chance_admin_step")
@@ -1806,8 +1808,10 @@ def handle_callback(query):
             capacity=int(data.rsplit(":",1)[1])
             if capacity not in (2,4,10,20,50,100): answer_callback(query["id"],"ظرفیت نامعتبر"); return
             state=USER_STATE.setdefault(str(chat),{}); state["chance_group_step"]="stake"; state["chance_group_capacity"]=capacity; save_user_state()
-            send(chat,f"🎟 مسابقه {capacity} نفره انتخاب شد. مقدار ورودی را از ۱ تا ۱۰۰۰ امتیاز بازی بفرست.\n\nفقط امتیاز رایگان بازی پذیرفته می‌شود. برای لغو /cancel را بفرست.")
-            answer_callback(query["id"],"ظرفیت انتخاب شد"); return
+            send(chat,f"🎟 مسابقه {capacity} نفره با ورودی تنظیم‌شده توسط مدیر ثبت می‌شود.")
+            answer_callback(query["id"],"در حال ثبت درخواست")
+            chance_group_submit_stake(chat,str(int(chance_admin_settings().get("group_entry_points") or 10)))
+            return
         if data.startswith("chance:group:room:"):
             room_id=int(data.rsplit(":",1)[1]); chance_group_page(chat,room_id); answer_callback(query["id"],"وضعیت اتاق"); return
         if data.startswith("chance:group:cancel:"):
