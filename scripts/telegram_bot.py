@@ -492,6 +492,120 @@ def chance_bucket_for(price,start):
     if change < 0.04: return 3
     return 4
 
+
+# ---------------- Football prediction game (free, non-cash points) ----------------
+FOOTBALL_STATUS = {
+    "NS":"⏳ شروع‌نشده", "1H":"🟢 نیمه اول", "HT":"⏸ بین دو نیمه",
+    "2H":"🟢 نیمه دوم", "ET":"🟢 وقت اضافه", "P":"⚽ ضربات پنالتی",
+    "FT":"🏁 پایان", "AET":"🏁 پایان وقت اضافه", "PEN":"🏁 پایان با پنالتی",
+    "PST":"📅 به تعویق افتاده", "CANC":"❌ لغو شده", "ABD":"⚠️ نیمه‌تمام"
+}
+FOOTBALL_PICKS = {"1":"برد میزبان","X":"مساوی","2":"برد مهمان"}
+
+def football_wallet(chat):
+    rows=db("football_wallets",params={"telegram_id":f"eq.{chat}","select":"points","limit":"1"})
+    if not rows:
+        db("football_wallets","POST",{"on_conflict":"telegram_id"},{"telegram_id":str(chat)},
+           "resolution=ignore-duplicates,return=minimal")
+        rows=db("football_wallets",params={"telegram_id":f"eq.{chat}","select":"points","limit":"1"})
+    return int(rows[0].get("points") or 0) if rows else 0
+
+def football_home(chat,user):
+    if not db_ready():
+        send(chat,"⚽ بخش فوتبال فعلاً به پایگاه داده متصل نیست."); return
+    try:
+        profile_for(user)
+        balance=football_wallet(chat)
+        live=db("football_matches",params={"status_short":"in.(1H,HT,2H,ET,P)","select":"fixture_id,league_name,league_country,home_name,away_name,home_logo,away_logo,kickoff_at,status_short,elapsed,home_goals,away_goals","order":"kickoff_at.asc","limit":"12"})
+        now=datetime.now(timezone.utc).isoformat()
+        upcoming=db("football_matches",params={"status_short":"eq.NS","kickoff_at":f"gte.{now}","select":"fixture_id,league_name,league_country,home_name,away_name,kickoff_at,status_short,elapsed,home_goals,away_goals","order":"kickoff_at.asc","limit":"20"})
+        seen=set()
+        matches=[]
+        for row in live+upcoming:
+            fid=int(row["fixture_id"])
+            if fid not in seen:
+                seen.add(fid); matches.append(row)
+        matches=matches[:12]
+        lines=["⚽ پیش‌بینی مسابقات فوتبال","━━━━━━━━━━━━━━",
+          f"🪙 موجودی امتیاز فوتبال: {balance:,}",
+          "امتیازها مجازی‌اند و به کیف پول اینترنت یا پرداخت واقعی متصل نیستند.",
+          "", "🟢 زنده و نزدیک‌ترین مسابقات:"]
+        keyboard=[]
+        if not matches:
+            lines.append("فعلاً مسابقه‌ای در فهرست داده‌های دریافتی نیست.")
+        for row in matches:
+            status=FOOTBALL_STATUS.get(row.get("status_short"),row.get("status_short") or "نامشخص")
+            score=(f"{row.get('home_goals') or 0} - {row.get('away_goals') or 0}"
+                   if row.get("status_short") in ("1H","HT","2H","ET","P","FT","AET","PEN") else "هنوز شروع نشده")
+            minute=f" | دقیقه {row.get('elapsed')}" if row.get("elapsed") is not None else ""
+            league=row.get("league_name") or "مسابقه"
+            country=row.get("league_country") or ""
+            lines.append(f"\n{league} {('· '+country) if country else ''}\n{row.get('home_name')}  {score}  {row.get('away_name')}\n{status}{minute}")
+            keyboard.append([{"text":f"⚽ {str(row.get('home_name') or '')[:16]} - {str(row.get('away_name') or '')[:16]}",
+                              "callback_data":f"football:match:{int(row['fixture_id'])}"}])
+        keyboard += [[{"text":"🔄 تازه‌سازی مسابقات","callback_data":"football:home"}],
+                     [{"text":"📋 پیش‌بینی‌های من","callback_data":"football:mine"}],
+                     [{"text":"⬅️ بازگشت به شرط‌بندی","callback_data":"chance:home"}]]
+        send(chat,"\n".join(lines),{"inline_keyboard":keyboard})
+    except Exception as exc:
+        print(f"Football home failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ فهرست فوتبال آماده نیست. migration فوتبال و کلید API را بررسی کن.")
+
+def football_match_page(chat,fixture_id):
+    rows=db("football_matches",params={"fixture_id":f"eq.{int(fixture_id)}","select":"*","limit":"1"})
+    if not rows:
+        send(chat,"این مسابقه هنوز از سرویس اطلاعات فوتبال دریافت نشده است."); return
+    row=rows[0]; status=row.get("status_short") or "NS"
+    score=f"{row.get('home_goals') if row.get('home_goals') is not None else '-'} - {row.get('away_goals') if row.get('away_goals') is not None else '-'}"
+    text_out=(f"⚽ {row.get('home_name')}  مقابل  {row.get('away_name')}\n"
+      f"🏆 {row.get('league_name') or 'مسابقه'} | {row.get('league_country') or ''}\n"
+      f"📊 نتیجه: {score}\n{FOOTBALL_STATUS.get(status,status)}"
+      +(f" | دقیقه {row.get('elapsed')}" if row.get("elapsed") is not None else "")
+      +f"\n🕒 شروع: {fmt_date(row.get('kickoff_at'))}\n\n"
+      "پیش‌بینی فقط تا پیش از شروع مسابقه باز است. امتیازها غیرمالی‌اند.")
+    keyboard=[]
+    if status=="NS":
+        keyboard=[[{"text":"1️⃣ برد میزبان","callback_data":f"football:pick:{int(fixture_id)}:1"}],
+                  [{"text":"❎ مساوی","callback_data":f"football:pick:{int(fixture_id)}:X"}],
+                  [{"text":"2️⃣ برد مهمان","callback_data":f"football:pick:{int(fixture_id)}:2"}]]
+    keyboard.append([{"text":"🔙 فهرست مسابقات","callback_data":"football:home"}])
+    send(chat,text_out,{"inline_keyboard":keyboard})
+
+def football_submit_bet(chat,text):
+    state=USER_STATE.setdefault(str(chat),{})
+    if state.get("football_bet_step")!="stake": return False
+    if text=="/cancel":
+        state.pop("football_bet_step",None); state.pop("football_fixture_id",None); state.pop("football_pick",None); save_user_state()
+        send(chat,"ثبت پیش‌بینی لغو شد."); return True
+    try:
+        stake=int(text.replace(",","").replace("٬","").strip())
+        if not 1<=stake<=1000000000000: raise ValueError("range")
+        result=db_rpc("football_place_prediction",{
+          "p_telegram_id":str(chat),"p_fixture_id":int(state["football_fixture_id"]),
+          "p_pick":str(state["football_pick"]),"p_stake":stake})
+        if not result.get("ok"):
+            send(chat,"⛔ "+str(result.get("error","ثبت پیش‌بینی انجام نشد"))); return True
+        fixture_id=int(state["football_fixture_id"])
+        state.pop("football_bet_step",None); state.pop("football_fixture_id",None); state.pop("football_pick",None); save_user_state()
+        send(chat,f"✅ پیش‌بینی فوتبال ثبت شد.\nمبلغ: {stake:,} امتیاز\nموجودی: {int(result.get('points') or 0):,}\n\nدر صورت درست بودن پیش‌بینی، ۳ برابر مبلغ به امتیاز فوتبال اضافه می‌شود.")
+        football_match_page(chat,fixture_id)
+    except Exception as exc:
+        print(f"Football prediction failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⛔ مبلغ معتبر وارد کن یا /cancel بزن. اگر خطا ادامه داشت migration فوتبال را بررسی کن.")
+    return True
+
+def football_my_predictions(chat):
+    rows=db("football_predictions",params={"telegram_id":f"eq.{chat}","select":"fixture_id,pick,stake_points,payout_points,status,created_at","order":"created_at.desc","limit":"15"})
+    if not rows:
+        send(chat,"📋 هنوز پیش‌بینی فوتبالی ثبت نکرده‌ای.",{"inline_keyboard":[[{"text":"⚽ مسابقات فوتبال","callback_data":"football:home"}]]}); return
+    lines=["📋 پیش‌بینی‌های اخیر تو","━━━━━━━━━━━━━━"]
+    for p in rows:
+        match=db("football_matches",params={"fixture_id":f"eq.{p['fixture_id']}","select":"home_name,away_name,home_goals,away_goals","limit":"1"})
+        title=(f"{match[0].get('home_name')} - {match[0].get('away_name')}" if match else f"مسابقه #{p['fixture_id']}")
+        status={"pending":"در انتظار نتیجه","won":"برنده","lost":"بازنده","refunded":"امتیاز برگشت داده شد"}.get(p.get("status"),p.get("status"))
+        lines.append(f"\n{title}\nانتخاب: {FOOTBALL_PICKS.get(p['pick'],p['pick'])} | مبلغ: {int(p['stake_points']):,}\nوضعیت: {status} | دریافتی: {int(p.get('payout_points') or 0):,}")
+    send(chat,"\n".join(lines),{"inline_keyboard":[[{"text":"⚽ بازگشت به فوتبال","callback_data":"football:home"}]]})
+
 def chance_home(chat,user):
     if not db_ready(): send(chat,"🎲 بازی شانس فعلاً به پایگاه داده متصل نیست."); return
     try:
@@ -519,6 +633,7 @@ def chance_home(chat,user):
         rows_markup=[[{"text":label,"callback_data":f"chance:bet:{i}"}] for i,label in enumerate(CHANCE_BUCKETS)]
         rows_markup += [[{"text":"🎁 دریافت ۱۰۰ امتیاز روزانه","callback_data":"chance:daily"}],
                         [{"text":"👥 مسابقات گروهی","callback_data":"chance:group"}],
+                        [{"text":"⚽ پیش‌بینی فوتبال","callback_data":"football:home"}],
                         [{"text":"🔄 تازه‌سازی نمودار","callback_data":"chance:home"}]]
         send(chat,text_out,{"inline_keyboard":rows_markup})
     except Exception as exc:
@@ -1573,6 +1688,7 @@ def handle_message(message):
                 send_photo(ADMIN_ID,photo_id,f"💰 شارژ #{topup_id} | کاربر {user['id']} | واریزی {amount:,} تومان | {amount//1000:,} توکن",markup)
             return
         return
+    if football_submit_bet(chat,text): return
     if chance_group_submit_stake(chat,text): return
     if chance_submit_bet(chat,text): return
     if state.get("chance_admin_step"):
@@ -1847,6 +1963,24 @@ def handle_callback(query):
             answer_callback(query["id"], "ابتدا وارد حساب مشتری شو")
             begin_customer_access(chat)
             return
+        if data == "football:home":
+            football_home(chat,user); answer_callback(query["id"],"مسابقات فوتبال"); return
+        if data == "football:mine":
+            football_my_predictions(chat); answer_callback(query["id"],"پیش‌بینی‌های تو"); return
+        if data.startswith("football:match:"):
+            fixture_id=int(data.rsplit(":",1)[1]); football_match_page(chat,fixture_id)
+            answer_callback(query["id"],"جزئیات مسابقه"); return
+        if data.startswith("football:pick:"):
+            parts=data.split(":")
+            fixture_id=int(parts[2]); pick=parts[3]
+            if pick not in ("1","X","2"): answer_callback(query["id"],"انتخاب نامعتبر"); return
+            row=db("football_matches",params={"fixture_id":f"eq.{fixture_id}","select":"home_name,away_name,status_short","limit":"1"})
+            if not row or row[0].get("status_short")!="NS":
+                answer_callback(query["id"],"مهلت پیش‌بینی این مسابقه تمام شده است"); return
+            state=USER_STATE.setdefault(str(chat),{})
+            state["football_bet_step"]="stake"; state["football_fixture_id"]=fixture_id; state["football_pick"]=pick; save_user_state()
+            send(chat,f"⚽ انتخاب تو: {FOOTBALL_PICKS[pick]}\nمقدار امتیاز فوتبال را وارد کن. موجودی این کیف پول از کیف پول اینترنت جداست. برای لغو /cancel را بفرست.")
+            answer_callback(query["id"],"انتخاب ثبت شد"); return
         if data == "chance:group":
             chance_group_menu(chat); answer_callback(query["id"],"ظرفیت مسابقه را انتخاب کن"); return
         if data.startswith("chance:group:cap:"):
