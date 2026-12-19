@@ -163,7 +163,7 @@ def customer_registration_message(chat,text,message_id=None):
             begin_customer_access(chat); return True
         salt,digest=password_hash(text)
         db("customer_accounts","POST",payload={"username":username,"telegram_id":str(chat),"password_salt":salt,"password_hash":digest,"active":True},prefer="return=minimal")
-        expiry=datetime.fromtimestamp(time.time()+8*60*60,timezone.utc).isoformat()
+        expiry=datetime.fromtimestamp(time.time()+100*365*24*60*60,timezone.utc).isoformat()
         db("customer_sessions","POST",payload={"telegram_id":str(chat),"expires_at":expiry},prefer="resolution=merge-duplicates,return=minimal")
         USER_STATE.setdefault(str(chat),{}).pop("bot_logged_out",None); save_user_state()
         # Send a one-time celebration sticker after successful first-time registration.
@@ -203,7 +203,7 @@ def customer_login_message(chat,text,message_id=None):
         rows=db("customer_accounts",params={"username":f"eq.{username}","telegram_id":f"eq.{chat}","active":"eq.true","select":"password_salt,password_hash","limit":"1"})
         if not rows or not verify_admin_password(text,rows[0].get("password_salt",""),rows[0].get("password_hash","")):
             save_user_state(); send(chat,"⛔ نام کاربری یا رمز اشتباه است، یا حساب به شناسه تلگرام شما متصل نیست.",menu()); begin_customer_access(chat); return True
-        expiry=datetime.fromtimestamp(time.time()+8*60*60,timezone.utc).isoformat()
+        expiry=datetime.fromtimestamp(time.time()+100*365*24*60*60,timezone.utc).isoformat()
         db("customer_sessions","POST",payload={"telegram_id":str(chat),"expires_at":expiry},prefer="resolution=merge-duplicates,return=minimal")
         USER_STATE.setdefault(str(chat),{}).pop("bot_logged_out",None); save_user_state()
         send(chat,"✅ با موفقیت وارد حساب شدی. سوابق و خریدهای قبلی‌ات حفظ شده‌اند.",menu()); send_role_menu(chat)
@@ -313,10 +313,10 @@ def admin_login_message(chat, text, message_id=None):
     state.pop("admin_login_step", None)
     state.pop("admin_login_username", None)
     if finish_admin_login(chat, username, text):
-        expiry = datetime.fromtimestamp(time.time() + 8 * 60 * 60, timezone.utc).isoformat()
+        expiry = datetime.fromtimestamp(time.time() + 100*365*24*60*60, timezone.utc).isoformat()
         db("admin_sessions", "POST", payload={"telegram_id":str(chat), "expires_at":expiry}, prefer="resolution=merge-duplicates,return=minimal")
         save_user_state()
-        send(chat, "✅ ورود مدیر با موفقیت انجام شد. دسترسی مدیریت تا ۸ ساعت فعال است.", menu())
+        send(chat, "✅ ورود مدیر با موفقیت انجام شد. دسترسی مدیریت تا زمانی که خودت از حساب خارج شوی فعال می‌ماند.", menu())
         send_role_menu(chat)
         admin_panel(chat)
     else:
