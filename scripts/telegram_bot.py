@@ -1115,12 +1115,12 @@ def admin_panel(chat):
            f"📦 تعداد محصولات ثبت‌شده: {len(products)}",
            "", "از دکمه‌های زیر برای مدیریت ربات استفاده کن."]
     markup={"inline_keyboard":[
-        [{"text":f"🛒 درخواست‌های خرید ({len(pending)})","callback_data":"admin:orders"}],
-        [{"text":"👥 مدیریت کاربران","callback_data":"admin:users"}],
-        [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"}],
-        [{"text":"📊 آمار ربات","callback_data":"admin:stats"}],
-        [{"text":"📦 مدیریت کانفیگ‌ها و موجودی","callback_data":"admin:stock"}],
-        [{"text":"🔨 مدیریت مزایده‌ها","callback_data":"admin:auctions"}]
+        [{"text":f"🛒 درخواست‌های خرید ({len(pending)})","callback_data":"admin:orders"},{"text":"👥 مدیریت کاربران","callback_data":"admin:users"}],
+        [{"text":"📦 کانفیگ‌ها و موجودی","callback_data":"admin:stock"},{"text":"🔨 مزایده‌ها","callback_data":"admin:auctions"}],
+        [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"},{"text":"📊 آمار ربات","callback_data":"admin:stats"}],
+        [{"text":"💰 درخواست‌های شارژ کیف پول","callback_data":"admin:topups"}],
+        [{"text":"🛍 مدیریت بازار اکانت‌ها","callback_data":"admin:market"}],
+        [{"text":"🧩 راهنمای مدیریت همه بخش‌ها","callback_data":"admin:guide"}]
     ]}
     send(chat,"\n".join(lines),markup)
 
@@ -1816,6 +1816,20 @@ def handle_callback(query):
             if not is_primary_admin(chat) and data not in ("admin:home", "admin:orders") and not data.startswith(("admin:approve:", "admin:reject:")):
                 answer_callback(query["id"], "این بخش فقط برای مدیر اصلی فعال است")
                 return
+            if data == "admin:topups":
+                admin_command(chat,"/topups"); answer_callback(query["id"],"درخواست‌های شارژ"); return
+            if data == "admin:market":
+                rows=db("digital_market_listings",params={"status":"in.(pending,active,paused,sold,rejected)","select":"id,title,category,price_tokens,status,seller_telegram_id","order":"created_at.desc","limit":"30"})
+                if not rows:
+                    send(chat,"🛍 بازار اکانت‌ها: هنوز آگهی‌ای ثبت نشده است.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+                else:
+                    for item in rows:
+                        label={"pending":"در انتظار بررسی","active":"فعال","paused":"متوقف","sold":"فروخته‌شده","rejected":"ردشده"}.get(item.get("status"),item.get("status"))
+                        send(chat,f"🛍 آگهی #{item['id']} | {item.get('title')}\\nدسته: {item.get('category')} | قیمت: {item.get('price_tokens')} توکن\\nفروشنده: {item.get('seller_telegram_id')} | وضعیت: {label}")
+                answer_callback(query["id"],"فهرست آگهی‌های بازار"); return
+            if data == "admin:guide":
+                send(chat,"🧩 راهنمای پنل مدیریت\\n━━━━━━━━━━━━━━\\n🛒 سفارش‌ها: بررسی و تأیید/رد درخواست‌ها\\n👥 کاربران: مشاهده پروفایل، گزارش فعالیت و مسدود/آزادسازی\\n📦 کانفیگ‌ها: افزودن، ویرایش، حذف، ثبت مصرف و غیرفعال‌سازی اشتراک\\n🔨 مزایده‌ها: ایجاد، مشاهده، پایان و لغو\\n💰 شارژ کیف پول: بررسی رسید و تأیید/رد\\n🛍 بازار اکانت‌ها: مشاهده آگهی‌ها\\n⚙️ تنظیمات: پشتیبانی و تنظیمات موجود\\n📊 آمار: گزارش فعالیت ربات\\n\\nدسترسی کامل فقط برای مدیر اصلی محفوظ است.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+                answer_callback(query["id"],"راهنمای مدیریت"); return
             if data == "admin:auctions":
                 auction_admin_page(chat); answer_callback(query["id"],"مدیریت مزایده‌ها"); return
             if data == "admin:auction:create":
