@@ -356,12 +356,12 @@ def send_batch(chat, user_id, kind):
     title = {"configs":"📥 کانفیگ‌های V2Ray / Xray",
              "mtproto":"🛰 پروکسی‌های MTProto",
              "socks5":"🔌 پروکسی‌های SOCKS5"}[kind]
-    chunks, current = [], title + "\\n━━━━━━━━━━━━━━\\n"
+    chunks, current = [], title + "\n━━━━━━━━━━━━━━\n"
     for n, (idx, line) in enumerate(selected, 1):
-        item = f"{n}. {line}\\n"
+        item = f"{n}. {line}\n"
         if len(current) + len(item) > 3700 and len(current) > len(title) + 20:
             chunks.append(current.rstrip())
-            current = title + " (ادامه)\\n━━━━━━━━━━━━━━\\n"
+            current = title + " (ادامه)\n━━━━━━━━━━━━━━\n"
         current += item
     chunks.append(current.rstrip())
     for chunk in chunks:
@@ -541,7 +541,7 @@ def wallet_page(chat,user):
     for x in tx:
         lines.append(f"• {int(x.get('amount') or 0):+,} توکن | {x.get('description') or 'تراکنش'} | {fmt_date(x.get('created_at'))}")
     markup={"inline_keyboard":[[{"text":"➕ شارژ کیف پول","callback_data":"wallet:topup"}],[{"text":"📜 گردش حساب","callback_data":"wallet:history"}]]}
-    send(chat,"\\n".join(lines),markup)
+    send(chat,"\n".join(lines),markup)
 
 def wallet_topup_start(chat):
     USER_STATE.setdefault(str(chat),{})["wallet_topup_step"]="amount"
@@ -554,7 +554,7 @@ def wallet_history(chat,user):
     lines=["📜 گردش کیف پول"]
     for x in tx:
         lines.append(f"{int(x.get('amount') or 0):+,} توکن | {x.get('description') or 'تراکنش'} | {fmt_date(x.get('created_at'))}")
-    send(chat,"\\n".join(lines),menu())
+    send(chat,"\n".join(lines),menu())
 
 def config_change_start(chat,user):
     subs=db("subscriptions",params={"telegram_id":f"eq.{user['id']}","status":"eq.active","select":"id,service_type","order":"created_at.desc","limit":"20"})
@@ -563,7 +563,7 @@ def config_change_start(chat,user):
     save_user_state()
     lines=["🔄 اشتراک‌های فعال شما:"]+[f"#{x['id']} | {x.get('service_type')}" for x in subs]
     lines.append("شماره اشتراک و دلیل تعویض را به این شکل بفرست: شماره | دلیل")
-    send(chat,"\\n".join(lines))
+    send(chat,"\n".join(lines))
 
 def ensure_config_packages():
     """Create the four standard VPN packages if missing; safe to run repeatedly."""
@@ -690,7 +690,7 @@ def auction_create_finish(chat,photo_id=None):
         if k.startswith("auction_create_"): st.pop(k,None)
     save_user_state()
     if rows:
-        a=rows[0]; send(chat,f"✅ مزایده #{a['id']} ایجاد شد و اکنون فعال است.\\n{a['title']} | قیمت پایه: {int(a['start_price']):,} توکن | پایان: {fmt_date(a['ends_at'])}",{"inline_keyboard":[[{"text":"دیدن مزایده‌ها","callback_data":"auction:home"},{"text":"مدیریت","callback_data":"admin:auctions"}]]})
+        a=rows[0]; send(chat,f"✅ مزایده #{a['id']} ایجاد شد و اکنون فعال است.\n{a['title']} | قیمت پایه: {int(a['start_price']):,} توکن | پایان: {fmt_date(a['ends_at'])}",{"inline_keyboard":[[{"text":"دیدن مزایده‌ها","callback_data":"auction:home"},{"text":"مدیریت","callback_data":"admin:auctions"}]]})
     else: send(chat,"⚠️ ذخیره مزایده انجام نشد. migration را بررسی کن.")
 
 def auction_admin_page(chat):
@@ -705,7 +705,7 @@ def auction_admin_page(chat):
             kb.append([{"text":f"⏹ پایان #{a['id']}","callback_data":f"admin:auction:end:{a['id']}"},
                        {"text":f"❌ لغو #{a['id']}","callback_data":f"admin:auction:cancel:{a['id']}"}])
     if not rows: lines.append("هنوز مزایده‌ای ثبت نشده است.")
-    send(chat,"\\n".join(lines),{"inline_keyboard":kb})
+    send(chat,"\n".join(lines),{"inline_keyboard":kb})
 
 def auction_list(chat):
     auction_close_expired()
@@ -716,7 +716,7 @@ def auction_list(chat):
         markup={"inline_keyboard":[
           [{"text":"📈 نمودار زنده قیمت","callback_data":f"auction:chart:{a['id']}"},{"text":"👀 دنبال‌کردن","callback_data":f"auction:watch:{a['id']}"}],
           [{"text":"💬 ثبت پیشنهاد","callback_data":f"auction:bid:{a['id']}"}]]}
-        caption=f"🔨 {a['title']}\\nقیمت شروع: {int(a['start_price']):,} توکن\\nبالاترین پیشنهاد: {int(a['current_price']):,} توکن\\nحداقل افزایش: {int(a['min_increment']):,} توکن\\nپایان: {fmt_date(a['ends_at'])}\\n\\n{(a.get('description') or '')[:500]}"
+        caption=f"🔨 {a['title']}\nقیمت شروع: {int(a['start_price']):,} توکن\nبالاترین پیشنهاد: {int(a['current_price']):,} توکن\nحداقل افزایش: {int(a['min_increment']):,} توکن\nپایان: {fmt_date(a['ends_at'])}\n\n{(a.get('description') or '')[:500]}"
         if a.get("photo_file_id"): send_photo(chat,a["photo_file_id"],caption,markup)
         else: send(chat,caption,markup)
 
@@ -813,7 +813,7 @@ def request_purchase(chat,user,product_id,quantity=1):
         error=result.get("error","unknown") if isinstance(result,dict) else "unknown"
         if error=="insufficient_balance":
             markup={"inline_keyboard":[[{"text":"➕ شارژ کیف پول","callback_data":"wallet:topup"}]]}
-            send(chat,f"💳 موجودی کیف پول کافی نیست.\\nموجودی فعلی: {int(result.get('balance',0)):,} توکن\\nمبلغ موردنیاز: {int(result.get('required',0)):,} توکن\\n\\nبرای تکمیل خرید، ابتدا کیف پولت را شارژ کن.",markup)
+            send(chat,f"💳 موجودی کیف پول کافی نیست.\nموجودی فعلی: {int(result.get('balance',0)):,} توکن\nمبلغ موردنیاز: {int(result.get('required',0)):,} توکن\n\nبرای تکمیل خرید، ابتدا کیف پولت را شارژ کن.",markup)
             return "insufficient_balance"
         elif error=="out_of_stock":
             send(chat,"⛔ موجودی کانفیگ این بسته برای تعداد انتخابی کافی نیست. تعداد کاربران را کمتر کن یا بعداً دوباره امتحان کن.",menu())
@@ -836,18 +836,18 @@ def request_purchase(chat,user,product_id,quantity=1):
         config_text=item.get("config_text")
         if config_text:
             send(chat,
-                 f"🎉 خرید شما با موفقیت انجام شد!\\n"
-                 f"شماره سفارش: #{order_id}\\n"
-                 f"محصول: {item.get('product_name',product_name)}\\n"
-                 f"\\nکانفیگ اختصاصی شما:\\n{config_text}",menu())
+                 f"🎉 خرید شما با موفقیت انجام شد!\n"
+                 f"شماره سفارش: #{order_id}\n"
+                 f"محصول: {item.get('product_name',product_name)}\n"
+                 f"\nکانفیگ اختصاصی شما:\n{config_text}",menu())
         else:
             product_info=db("products",params={"id":f"eq.{product_id}","select":"*","limit":"1"})
             product=product_info[0] if product_info else {"name":product_name}
             delivery_file,delivery_title=product_delivery_file(product)
-            send(chat,f"🎉 خرید شما با موفقیت انجام شد!\\nشماره سفارش: #{order_id}\\nمحصول: {product_name}\\n\\nفایل خریداری‌شده در حال ارسال است.",menu())
+            send(chat,f"🎉 خرید شما با موفقیت انجام شد!\nشماره سفارش: #{order_id}\nمحصول: {product_name}\n\nفایل خریداری‌شده در حال ارسال است.",menu())
             send_document(chat,delivery_file,f"🎁 سفارش #{order_id} | {delivery_title}")
     log_event(user,"purchase",{"label":product_name,"quantity":len(orders),"total_tokens":total,"order_ids":[x.get("order_id") for x in orders]})
-    send(chat,f"✅ پرداخت و فعال‌سازی خودکار انجام شد.\\nتعداد کاربران: {len(orders)}\\nمبلغ کسرشده: {total:,} توکن\\nموجودی باقی‌مانده: {remaining:,} توکن",menu())
+    send(chat,f"✅ پرداخت و فعال‌سازی خودکار انجام شد.\nتعداد کاربران: {len(orders)}\nمبلغ کسرشده: {total:,} توکن\nموجودی باقی‌مانده: {remaining:,} توکن",menu())
     return "success"
 
 def admin_stats(chat):
@@ -875,7 +875,7 @@ def admin_stats(chat):
                  f"🛒 درخواست خرید: {counts.get('purchase', 0)}",
                  f"💬 پیام‌ها/ورودها: {counts.get('message', 0)}"]
         lines += ["", "برای گزارش یک کاربر: /user شناسه_تلگرام"]
-        send(chat, "\\n".join(lines))
+        send(chat, "\n".join(lines))
     except Exception as exc:
         print(f"Stats failed: {type(exc).__name__}: {exc}", flush=True)
         send(chat, "⚠️ گزارش‌گیری انجام نشد. بررسی کن جدول activity_logs در Supabase ساخته شده باشد.")
@@ -912,7 +912,7 @@ def admin_user_report(chat, telegram_id):
         if orders:
             lines += ["", "آخرین سفارش‌ها:"]
             for o in orders[:5]: lines.append(f"• #{o.get('id')} {o.get('product_name')} | {o.get('status')} | {fmt_date(o.get('created_at'))}")
-        send(chat, "\\n".join(lines))
+        send(chat, "\n".join(lines))
     except Exception as exc:
         print(f"User report failed: {type(exc).__name__}: {exc}", flush=True)
         send(chat, "⚠️ گزارش کاربر دریافت نشد. جدول activity_logs را در Supabase بررسی کن.")
@@ -921,7 +921,7 @@ def admin_panel(chat):
     if not is_primary_admin(chat):
         pending=db("orders",params={"status":"eq.pending","select":"id","limit":"100"})
         markup={"inline_keyboard":[[{"text":f"🛒 بررسی سفارش‌ها ({len(pending)})","callback_data":"admin:orders"}]]}
-        send(chat,"🟢 پنل مدیر معمولی\\n━━━━━━━━━━━━━━\\nدسترسی شما محدود به مشاهده و بررسی سفارش‌های خرید است.",markup)
+        send(chat,"🟢 پنل مدیر معمولی\n━━━━━━━━━━━━━━\nدسترسی شما محدود به مشاهده و بررسی سفارش‌های خرید است.",markup)
         return
     pending=db("orders",params={"status":"eq.pending","select":"id","limit":"100"})
     products=db("products",params={"select":"id","limit":"100"})
@@ -937,7 +937,7 @@ def admin_panel(chat):
         [{"text":"📦 مدیریت کانفیگ‌ها و موجودی","callback_data":"admin:stock"}],
         [{"text":"🔨 مدیریت مزایده‌ها","callback_data":"admin:auctions"}]
     ]}
-    send(chat,"\\n".join(lines),markup)
+    send(chat,"\n".join(lines),markup)
 
 def admin_users_page(chat):
     rows=db("profiles",params={"select":"telegram_id,first_name,last_name,username,created_at","order":"created_at.desc","limit":"15"})
@@ -949,7 +949,7 @@ def admin_users_page(chat):
         name=" ".join(x for x in [p.get("first_name"),p.get("last_name")] if x) or "بدون نام"
         keyboard.append([{"text":f"{name[:22]} | {tid}","callback_data":f"admin:user:{tid}"}])
     keyboard.append([{"text":"⬅️ بازگشت به پنل","callback_data":"admin:home"}])
-    send(chat,"👥 کاربران ربات\\nبرای دیدن وضعیت و مدیریت دسترسی، یک کاربر را انتخاب کن:",{"inline_keyboard":keyboard})
+    send(chat,"👥 کاربران ربات\nبرای دیدن وضعیت و مدیریت دسترسی، یک کاربر را انتخاب کن:",{"inline_keyboard":keyboard})
 
 def admin_user_card(chat, tid):
     rows=db("profiles",params={"telegram_id":f"eq.{tid}","select":"telegram_id,first_name,last_name,username,created_at","limit":"1"})
@@ -961,14 +961,14 @@ def admin_user_card(chat, tid):
     name=" ".join(x for x in [p.get("first_name"),p.get("last_name")] if x) or "بدون نام"
     status="⛔ مسدود" if blocked else "✅ دسترسی فعال"
     action={"text":"🔓 وصل‌کردن دسترسی","callback_data":f"admin:unblock:{tid}"} if blocked else {"text":"⛔ قطع دسترسی","callback_data":f"admin:block:{tid}"}
-    send(chat,f"👤 اطلاعات کاربر\\nنام: {name}\\nشناسه: {tid}\\nنام کاربری: @{p.get('username') or 'ندارد'}\\nوضعیت: {status}\\nتاریخ عضویت: {fmt_date(p.get('created_at'))}",{"inline_keyboard":[[action],[{"text":"📋 گزارش فعالیت","callback_data":f"admin:report:{tid}"}],[{"text":"⬅️ فهرست کاربران","callback_data":"admin:users"}]]})
+    send(chat,f"👤 اطلاعات کاربر\nنام: {name}\nشناسه: {tid}\nنام کاربری: @{p.get('username') or 'ندارد'}\nوضعیت: {status}\nتاریخ عضویت: {fmt_date(p.get('created_at'))}",{"inline_keyboard":[[action],[{"text":"📋 گزارش فعالیت","callback_data":f"admin:report:{tid}"}],[{"text":"⬅️ فهرست کاربران","callback_data":"admin:users"}]]})
 
 def admin_orders_page(chat):
     rows=db("orders",params={"status":"eq.pending","select":"id,telegram_id,product_name,price,created_at","order":"created_at.asc","limit":"30"})
     if not rows:
         send(chat,"✅ هیچ درخواست خرید در انتظار بررسی نیست.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]}); return
     for o in rows:
-        text=f"🛒 درخواست خرید #{o['id']}\\nکاربر: {o['telegram_id']}\\nمحصول: {o.get('product_name') or 'نامشخص'}\\nمبلغ: {o.get('price',0)}\\nتاریخ: {fmt_date(o.get('created_at'))}"
+        text=f"🛒 درخواست خرید #{o['id']}\nکاربر: {o['telegram_id']}\nمحصول: {o.get('product_name') or 'نامشخص'}\nمبلغ: {o.get('price',0)}\nتاریخ: {fmt_date(o.get('created_at'))}"
         markup={"inline_keyboard":[
             [{"text":"✅ تأیید و ارسال محصول","callback_data":f"admin:approve:{o['id']}"},{"text":"❌ رد درخواست","callback_data":f"admin:reject:{o['id']}"}],
             [{"text":"👤 مشاهده کاربر","callback_data":f"admin:user:{o['telegram_id']}"}]
@@ -1070,7 +1070,7 @@ def admin_config_delete(chat, kind, item_id):
 def admin_settings_page(chat):
     rows=db("bot_settings",params={"key":"eq.support_username","select":"value","limit":"1"})
     support=rows[0].get("value") if rows else "@tootayana"
-    send(chat,f"⚙️ تنظیمات ربات\\n━━━━━━━━━━━━━━\\nپشتیبانی فعلی: {support}\\n\\nبرای تغییر آیدی پشتیبانی، دستور زیر را بفرست:\\n/setsupport @username\\n\\nبرای مدیریت محصولات و موجودی:\\n/addproduct و /addstock\\nمشاهده موجودی تفکیکی: /stock\\n\\nبرای مشاهده آمار: /stats",{"inline_keyboard":[[{"text":"📦 موجودی بسته‌ها","callback_data":"admin:stock"}],[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+    send(chat,f"⚙️ تنظیمات ربات\n━━━━━━━━━━━━━━\nپشتیبانی فعلی: {support}\n\nبرای تغییر آیدی پشتیبانی، دستور زیر را بفرست:\n/setsupport @username\n\nبرای مدیریت محصولات و موجودی:\n/addproduct و /addstock\nمشاهده موجودی تفکیکی: /stock\n\nبرای مشاهده آمار: /stats",{"inline_keyboard":[[{"text":"📦 موجودی بسته‌ها","callback_data":"admin:stock"}],[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
 
 def is_user_blocked(tid):
     if not db_ready() or str(tid)==ADMIN_ID:
@@ -1427,7 +1427,7 @@ def handle_message(message):
             state.pop("wallet_topup_step",None); save_user_state()
             send(chat,"شماره کارت هنوز توسط مدیریت ثبت نشده است. با پشتیبانی تماس بگیر.",menu()); return
         state["wallet_topup_amount"]=amount; state["wallet_topup_step"]="receipt"; save_user_state()
-        send(chat,f"مبلغ واریز: {amount:,} تومان\\nاعتبار دریافتی: {amount//1000:,} توکن\\nشماره کارت: {card[0]['value']}\\nپس از واریز، تصویر رسید را ارسال کن.")
+        send(chat,f"مبلغ واریز: {amount:,} تومان\nاعتبار دریافتی: {amount//1000:,} توکن\nشماره کارت: {card[0]['value']}\nپس از واریز، تصویر رسید را ارسال کن.")
         return
     if state.get("config_change_step")=="reason":
         parts=text.split("|",1)
@@ -1440,7 +1440,7 @@ def handle_message(message):
             req=db("config_change_requests","POST",payload={"telegram_id":str(user["id"]),"subscription_id":sid,"reason":parts[1].strip(),"status":"pending"},prefer="return=representation")
             rid=req[0]["id"]
             send(chat,f"✅ درخواست تعویض کانفیگ #{rid} ثبت شد.",menu())
-            if ADMIN_ID: send(ADMIN_ID,f"🔄 درخواست تعویض کانفیگ #{rid} از کاربر {user['id']} برای اشتراک #{sid}\\nدلیل: {parts[1].strip()}")
+            if ADMIN_ID: send(ADMIN_ID,f"🔄 درخواست تعویض کانفیگ #{rid} از کاربر {user['id']} برای اشتراک #{sid}\nدلیل: {parts[1].strip()}")
         state.pop("config_change_step",None); save_user_state(); return
     if admin_login_message(chat, text, message.get("message_id")):
         return
