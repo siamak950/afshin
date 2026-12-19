@@ -893,7 +893,7 @@ def ai_chat_start(chat):
     state["ai_chat_active"]=True
     state["ai_chat_history"]=[]
     save_user_state()
-    send(chat,"🤖 گفت‌وگو با هوش مصنوعی فعال شد!\\nسؤالت را بفرست تا پاسخ بدهم. برای پایان /end و برای شروع دوباره /newchat را بزن.")
+    send(chat,"🤖 گفت‌وگو با هوش مصنوعی فعال شد!\nسؤالت را بفرست تا پاسخ بدهم. برای پایان /end و برای شروع دوباره /newchat را بزن.")
 
 def ai_chat_reply(chat, prompt):
     key=os.environ.get("OPENAI_API_KEY","").strip()
