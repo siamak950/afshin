@@ -1471,8 +1471,10 @@ def handle_message(message):
     if admin_login_message(chat,text,message.get("message_id")): return
     if admin_registration_message(chat,text,message.get("message_id")): return
     if not is_primary_admin(chat) and not is_admin(chat) and not customer_authenticated(chat):
-        if text == "🔐 ورود مدیران":
+        if text in ("🔐 ورود مدیران","🛡 ورود مدیر"):
             begin_admin_login(chat); return
+        if text in ("🔐 ورود / ثبت‌نام مشتری","🔐 ورود یا ثبت‌نام"):
+            begin_customer_access(chat); return
         begin_customer_access(chat); return
     if not text:
         if message.get("photo") and state.get("auction_create_step")=="photo":
