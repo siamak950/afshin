@@ -510,6 +510,55 @@ def football_wallet(chat):
         rows=db("football_wallets",params={"telegram_id":f"eq.{chat}","select":"points","limit":"1"})
     return int(rows[0].get("points") or 0) if rows else 0
 
+
+def football_league_search(chat, query):
+    now=datetime.now(timezone.utc)
+    rows=db("football_matches",params={
+      "status_short":"eq.NS","kickoff_at":f"gte.{now.isoformat()}",
+      "select":"fixture_id,league_id,league_name,league_country,home_name,away_name,kickoff_at",
+      "order":"kickoff_at.asc","limit":"1000"})
+    q=query.strip().casefold()
+    found={}
+    for row in rows:
+        league=str(row.get("league_name") or "")
+        country=str(row.get("league_country") or "")
+        if q not in league.casefold() and q not in country.casefold(): continue
+        lid=str(row.get("league_id") or league)
+        found.setdefault(lid,{"id":lid,"name":league,"country":country,"count":0})
+        found[lid]["count"]+=1
+    matches=sorted(found.values(),key=lambda x:(x["country"],x["name"]))[:25]
+    if not matches:
+        send(chat,f"🔎 برای «{query}» در مسابقات ثبت‌شده طی ۴۸ ساعت آینده بازی‌ای پیدا نشد.\nنام لیگ یا کشور را کوتاه‌تر جست‌وجو کن.",{"inline_keyboard":[[{"text":"🔍 جست‌وجوی دوباره","callback_data":"football:search"}],[{"text":"⬅️ فوتبال","callback_data":"football:home"}]]})
+        return
+    keyboard=[[{"text":f"🏆 {x['name'][:28]} · {x['country'][:18]} ({x['count']})","callback_data":f"football:league:{x['id']}"}] for x in matches]
+    keyboard += [[{"text":"🔍 جست‌وجوی دوباره","callback_data":"football:search"}],[{"text":"⬅️ فوتبال","callback_data":"football:home"}]]
+    send(chat,f"🔎 نتایج جست‌وجوی «{query}»\nمسابقات موجود در ۴۸ ساعت آینده:",{"inline_keyboard":keyboard})
+
+def football_league_matches(chat, league_id):
+    now=datetime.now(timezone.utc)
+    end=now+__import__("datetime").timedelta(days=2)
+    rows=db("football_matches",params={
+      "league_id":f"eq.{league_id}","status_short":"eq.NS",
+      "kickoff_at":f"gte.{now.isoformat()}",
+      "select":"fixture_id,league_name,league_country,home_name,away_name,kickoff_at",
+      "order":"kickoff_at.asc","limit":"100"})
+    rows=[r for r in rows if datetime.fromisoformat(r["kickoff_at"].replace("Z","+00:00"))<=end]
+    if not rows:
+        send(chat,"برای این لیگ در ۴۸ ساعت آینده مسابقه‌ای باقی نمانده است.",{"inline_keyboard":[[{"text":"🔍 جست‌وجوی لیگ","callback_data":"football:search"}],[{"text":"⬅️ فوتبال","callback_data":"football:home"}]]})
+        return
+    lines=[f"🏆 {rows[0].get('league_name')} · {rows[0].get('league_country') or ''}","━━━━━━━━━━━━━━","بازی‌های دو روز آینده؛ زمان‌ها به UTC هستند:"]
+    keyboard=[]
+    for r in rows[:25]:
+        lines.append(f"\n⚽ {r['home_name']} - {r['away_name']}\n🕒 {fmt_date(r.get('kickoff_at'))}")
+        keyboard.append([{"text":f"⚽ {str(r['home_name'])[:15]} - {str(r['away_name'])[:15]}","callback_data":f"football:match:{int(r['fixture_id'])}"}])
+    keyboard += [[{"text":"🔍 جست‌وجوی لیگ دیگر","callback_data":"football:search"}],[{"text":"⬅️ فوتبال","callback_data":"football:home"}]]
+    send(chat,"\n".join(lines),{"inline_keyboard":keyboard})
+
+def football_search_start(chat):
+    USER_STATE.setdefault(str(chat),{})["football_search_step"]="league"
+    save_user_state()
+    send(chat,"🔍 نام لیگ یا کشور را وارد کن. مثال: لیگ برتر ایران، ایران، Premier League\nبازی‌های ۴۸ ساعت آینده جست‌وجو می‌شوند. برای لغو /cancel را بفرست.")
+
 def football_home(chat,user):
     if not db_ready():
         send(chat,"⚽ بخش فوتبال فعلاً به پایگاه داده متصل نیست."); return
@@ -543,7 +592,8 @@ def football_home(chat,user):
             lines.append(f"\n{league} {('· '+country) if country else ''}\n{row.get('home_name')}  {score}  {row.get('away_name')}\n{status}{minute}")
             keyboard.append([{"text":f"⚽ {str(row.get('home_name') or '')[:16]} - {str(row.get('away_name') or '')[:16]}",
                               "callback_data":f"football:match:{int(row['fixture_id'])}"}])
-        keyboard += [[{"text":"🔄 تازه‌سازی مسابقات","callback_data":"football:home"}],
+        keyboard += [[{"text":"🔍 جست‌وجوی لیگ و بازی‌های ۴۸ ساعت آینده","callback_data":"football:search"}],
+                     [{"text":"🔄 تازه‌سازی مسابقات","callback_data":"football:home"}],
                      [{"text":"📋 پیش‌بینی‌های من","callback_data":"football:mine"}],
                      [{"text":"⬅️ بازگشت به شرط‌بندی","callback_data":"chance:home"}]]
         send(chat,"\n".join(lines),{"inline_keyboard":keyboard})
@@ -1688,6 +1738,14 @@ def handle_message(message):
                 send_photo(ADMIN_ID,photo_id,f"💰 شارژ #{topup_id} | کاربر {user['id']} | واریزی {amount:,} تومان | {amount//1000:,} توکن",markup)
             return
         return
+    if state.get("football_search_step")=="league":
+        state.pop("football_search_step",None); save_user_state()
+        if text=="/cancel":
+            send(chat,"جست‌وجو لغو شد."); return
+        if not 2<=len(text)<=80:
+            send(chat,"نام لیگ را بین ۲ تا ۸۰ نویسه وارد کن یا /cancel بزن.")
+            state["football_search_step"]="league"; save_user_state(); return
+        football_league_search(chat,text); return
     if football_submit_bet(chat,text): return
     if chance_group_submit_stake(chat,text): return
     if chance_submit_bet(chat,text): return
@@ -1967,6 +2025,12 @@ def handle_callback(query):
             football_home(chat,user); answer_callback(query["id"],"مسابقات فوتبال"); return
         if data == "football:mine":
             football_my_predictions(chat); answer_callback(query["id"],"پیش‌بینی‌های تو"); return
+        if data == "football:search":
+            football_search_start(chat); answer_callback(query["id"],"نام لیگ را وارد کن"); return
+        if data.startswith("football:league:"):
+            league_id=data.rsplit(":",1)[1]
+            if not league_id.isdigit(): answer_callback(query["id"],"شناسه لیگ نامعتبر"); return
+            football_league_matches(chat,int(league_id)); answer_callback(query["id"],"بازی‌های لیگ"); return
         if data.startswith("football:match:"):
             fixture_id=int(data.rsplit(":",1)[1]); football_match_page(chat,fixture_id)
             answer_callback(query["id"],"جزئیات مسابقه"); return
