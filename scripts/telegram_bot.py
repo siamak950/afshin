@@ -1126,6 +1126,25 @@ def shop(chat):
         send(chat,text,markup)
 
 
+def admin_market_catalog(chat):
+    rows=db("digital_market_listings",params={"is_admin_product":"eq.true","select":"id,title,category,price_toman,duration_label,stock_quantity,status","order":"created_at.desc","limit":"40"})
+    kb=[[{"text":f"#{x['id']} | {str(x.get('title') or '')[:22]} | موجودی {int(x.get('stock_quantity') or 0)}","callback_data":f"admin:market:item:{x['id']}"}] for x in rows or []]
+    kb.insert(0,[{"text":"➕ افزودن محصول","callback_data":"admin:market:add"}]); kb.append([{"text":"💳 تنظیم شماره کارت","callback_data":"admin:market:card"},{"text":"🧾 سفارش‌ها","callback_data":"admin:market:orders"}]); kb.append([{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}])
+    send(chat,"🛍 مدیریت فروشگاه",{"inline_keyboard":kb})
+
+def admin_market_add_start(chat, cat=None):
+    if not is_primary_admin(chat): send(chat,"⛔ فقط مدیر اصلی."); return
+    if cat is None:
+        send(chat,"دسته محصول را انتخاب کن:",{"inline_keyboard":[[{"text":"🤖 هوش مصنوعی","callback_data":"admin:market:addcat:ai_premium"}],[{"text":"📱 شماره مجازی","callback_data":"admin:market:addcat:virtual_numbers"}],[{"text":"🎨 طراحی","callback_data":"admin:market:addcat:design"}],[{"text":"🎬 ویدئو","callback_data":"admin:market:addcat:video"}],[{"text":"💻 نرم‌افزار","callback_data":"admin:market:addcat:software"}],[{"text":"⬅️ بازگشت","callback_data":"admin:market"}]]}); return
+    st=USER_STATE.setdefault(str(chat),{}); st["admin_market_add_category"]=cat; st["admin_market_add_step"]="details"; save_user_state()
+    send(chat,"مشخصات را با | جدا کن:\nعنوان | توضیحات | قیمت تومان | مدت اعتبار | موجودی\nمثال: اشتراک یک‌ماهه | فعال‌سازی رسمی | 250000 | ۳۰ روز | 5\nلغو: /cancel")
+
+def admin_market_item(chat, lid):
+    rows=db("digital_market_listings",params={"id":f"eq.{lid}","is_admin_product":"eq.true","select":"id,title,price_toman,duration_label,stock_quantity,status","limit":"1"})
+    if not rows: send(chat,"محصول پیدا نشد."); return
+    p=rows[0]
+    send(chat,f"📦 {p['title']}\\nقیمت: {int(p.get('price_toman') or 0):,} تومان\\nاعتبار: {p.get('duration_label') or '-'}\\nموجودی: {int(p.get('stock_quantity') or 0)}\\nوضعیت: {p.get('status')}",{"inline_keyboard":[[{"text":"💰 قیمت","callback_data":f"admin:market:editprice:{lid}"},{"text":"📦 موجودی","callback_data":f"admin:market:editstock:{lid}"}],[{"text":"⏯ فعال/متوقف","callback_data":f"admin:market:toggle:{lid}"}],[{"text":"🗑 حذف","callback_data":f"admin:market:delete:{lid}"}],[{"text":"⬅️ فهرست","callback_data":"admin:market"}]]})
+
 def digital_market(chat, category=None):
     if not db_ready():
         send(chat, "🛍 بازار اکانت‌ها پس از اجرای migration بازار در Supabase فعال می‌شود.", menu()); return
@@ -1143,12 +1162,16 @@ def digital_market(chat, category=None):
         markup["inline_keyboard"].append([{"text":"➕ درخواست ثبت محصول","callback_data":"market:sell"}])
         send(chat,"🛍 بخش فروش\n━━━━━━━━━━━━━━\n🤖 خرید و فروش اشتراک‌ها و حساب‌های پرمیوم هوش مصنوعی\n📱 خرید و فروش شماره‌های مجازی\n\nآگهی‌ها پس از بررسی مدیر نمایش داده می‌شوند. فقط اشتراک یا حسابی را عرضه کن که انتقال آن طبق قوانین ارائه‌دهنده مجاز باشد؛ اطلاعات ورود شخصی یا حساب‌های غیرقابل‌انتقال پذیرفته نیست.",markup)
         return
-    rows=db("digital_market_listings",params={"category":f"eq.{category}","status":"eq.active","select":"id,title,description,price_toman,duration_label","order":"created_at.desc","limit":"20"})
+    rows=db("digital_market_listings",params={"category":f"eq.{category}","status":"eq.active","select":"id,title,description,price_toman,duration_label,stock_quantity,is_admin_product","order":"created_at.desc","limit":"20"})
     if not rows:
         send(chat,f"{categories[category]}\n\nفعلاً محصول تأییدشده‌ای در این دسته وجود ندارد.",{"inline_keyboard":[[{"text":"⬅️ بازگشت به بازار","callback_data":"market:home"}]]}); return
     for row in rows:
-        body=f"🛍 {row['title']}\nقیمت: {int(row.get('price_toman') or 0):,} تومان\nاعتبار: {row.get('duration_label') or 'طبق توضیحات'}\n\n{(row.get('description') or '')[:700]}"
-        send(chat,body,{"inline_keyboard":[[{"text":"🛒 درخواست خرید","callback_data":f"market:buy:{row['id']}"}]]})
+        stock=int(row.get("stock_quantity") or 0)
+        stock_line=f"\nموجودی: {'نامحدود' if not row.get('is_admin_product') else stock}"
+        body=f"🛍 {row['title']}\nقیمت: {int(row.get('price_toman') or 0):,} تومان\nاعتبار: {row.get('duration_label') or 'طبق توضیحات'}{stock_line}\n\n{(row.get('description') or '')[:700]}"
+        buttons=[] if row.get("is_admin_product") and stock<=0 else [[{"text":"🛒 درخواست خرید","callback_data":f"market:buy:{row['id']}"}]]
+        if not buttons: buttons=[[{"text":"⛔ ناموجود","callback_data":"market:home"}]]
+        send(chat,body,{"inline_keyboard":buttons})
 
 
 
@@ -1800,6 +1823,26 @@ def handle_message(message):
             ai_chat_reply(chat,text); return
     if text in ("🤖 چت با هوش مصنوعی","/ai"):
         ai_chat_start(chat); return
+    if state.get("market_card_edit"):
+        if text=="/cancel": state.pop("market_card_edit",None); save_user_state(); send(chat,"لغو شد."); return
+        card="".join(ch for ch in text if ch.isdigit())
+        if len(card)!=16: send(chat,"شماره کارت ۱۶ رقمی وارد کن. لغو: /cancel"); return
+        db("bot_settings","POST",payload={"key":"market_card_number","value":card},prefer="resolution=merge-duplicates,return=minimal")
+        state.pop("market_card_edit",None); save_user_state(); send(chat,"✅ شماره کارت ذخیره شد."); return
+    if state.get("admin_market_add_step")=="details":
+        if text=="/cancel": state.pop("admin_market_add_step",None); state.pop("admin_market_add_category",None); save_user_state(); send(chat,"لغو شد."); return
+        p=[x.strip() for x in text.split("|")]
+        if len(p)!=5 or not p[0] or not p[1] or not p[2].replace(",","").isdigit() or not p[4].isdigit() or int(p[2].replace(",",""))<1 or int(p[4])<0: send(chat,"قالب: عنوان | توضیحات | قیمت تومان | مدت اعتبار | موجودی"); return
+        profile_for(user)
+        db("digital_market_listings","POST",payload={"seller_telegram_id":str(chat),"category":state["admin_market_add_category"],"title":p[0],"description":p[1],"price_tokens":1,"price_toman":int(p[2].replace(",","")),"duration_label":p[3],"delivery_method":"manual","status":"active","is_admin_product":True,"stock_quantity":int(p[4])},prefer="return=minimal")
+        state.pop("admin_market_add_step",None); state.pop("admin_market_add_category",None); save_user_state(); send(chat,"✅ محصول اضافه شد.",{"inline_keyboard":[[{"text":"🛍 مدیریت فروشگاه","callback_data":"admin:market"}]]}); return
+    if state.get("admin_market_edit_step"):
+        if text=="/cancel": state.pop("admin_market_edit_step",None); state.pop("admin_market_edit_id",None); save_user_state(); send(chat,"لغو شد."); return
+        step=state["admin_market_edit_step"]; raw=text.replace(",","").strip()
+        if not raw.isdigit() or (step=="price" and int(raw)<1): send(chat,"عدد معتبر وارد کن. لغو: /cancel"); return
+        lid=int(state["admin_market_edit_id"]); col="price_toman" if step=="price" else "stock_quantity"
+        db("digital_market_listings","PATCH",{"id":f"eq.{lid}","is_admin_product":"eq.true"},{col:int(raw),"updated_at":datetime.now(timezone.utc).isoformat()},"return=minimal")
+        state.pop("admin_market_edit_step",None); state.pop("admin_market_edit_id",None); save_user_state(); send(chat,"✅ محصول ویرایش شد."); return
     if state.get("market_order_receipt_listing_id"):
         if text=="/cancel":
             state.pop("market_order_receipt_listing_id",None); save_user_state(); send(chat,"ثبت سفارش لغو شد."); return
@@ -1807,10 +1850,11 @@ def handle_message(message):
             send(chat,"متن رسید باید بین ۸ تا ۱۵۰۰ نویسه باشد. دوباره بفرست یا /cancel بزن."); return
         try:
             lid=int(state["market_order_receipt_listing_id"])
-            items=db("digital_market_listings",params={"id":f"eq.{lid}","status":"eq.active","select":"id,title,seller_telegram_id,price_toman","limit":"1"})
+            items=db("digital_market_listings",params={"id":f"eq.{lid}","status":"eq.active","select":"id,title,seller_telegram_id,price_toman,stock_quantity,is_admin_product","limit":"1"})
             if not items: raise RuntimeError("listing unavailable")
             item=items[0]
-            created=db("digital_market_orders","POST",payload={"listing_id":lid,"buyer_telegram_id":str(chat),"seller_telegram_id":str(item["seller_telegram_id"]),"price_toman":int(item["price_toman"]),"receipt_text":text,"status":"awaiting_admin"},prefer="return=representation")
+            if item.get("is_admin_product") and int(item.get("stock_quantity") or 0)<=0: raise RuntimeError("out of stock")
+            created=db("digital_market_orders","POST",payload={"listing_id":lid,"buyer_telegram_id":str(chat),"seller_telegram_id":str(item["seller_telegram_id"]),"price_tokens":1,"price_toman":int(item["price_toman"]),"receipt_text":text,"status":"awaiting_admin"},prefer="return=representation")
             oid=created[0]["id"]; state.pop("market_order_receipt_listing_id",None); save_user_state()
             send(chat,"سفارش #{} ثبت شد. رسید برای مدیر ارسال شد. پس از تأیید واریز، تحویل محصول شروع می‌شود.".format(oid))
             if ADMIN_ID: send(ADMIN_ID,"رسید سفارش بازار #{}\nمحصول: {}\nمبلغ: {:,} تومان\nخریدار: {}\nفروشنده: {}\n\nرسید:\n{}".format(oid,item["title"],int(item["price_toman"]),chat,item["seller_telegram_id"],text[:1200]),{"inline_keyboard":[[{"text":"🛒 بررسی سفارش‌ها","callback_data":"admin:market:orders"}]]})
@@ -2228,6 +2272,7 @@ def handle_callback(query):
             lid=int(data.rsplit(":",1)[1])
             rows=db("digital_market_listings",params={"id":f"eq.{lid}","status":"eq.active","select":"id,title,seller_telegram_id,price_toman","limit":"1"})
             if not rows or not rows[0].get("price_toman"): answer_callback(query["id"],"محصول یا قیمت ریالی پیدا نشد"); return
+            if rows[0].get("is_admin_product") and int(rows[0].get("stock_quantity") or 0)<=0: answer_callback(query["id"],"این محصول ناموجود است"); return
             item=rows[0]
             if str(item["seller_telegram_id"])==str(chat): answer_callback(query["id"],"نمی‌توانی محصول خودت را بخری"); return
             cards=db("bot_settings",params={"key":"eq.market_card_number","select":"value","limit":"1"})
@@ -2345,7 +2390,21 @@ def handle_callback(query):
                 else: send(chat,"سفارش قبلاً بررسی شده یا وجود ندارد.")
                 answer_callback(query["id"],"انجام شد"); return
             if data == "admin:market":
-                rows=db("digital_market_listings",params={"status":"in.(pending,active,paused,sold,rejected)","select":"id,title,category,price_toman,status,seller_telegram_id","order":"created_at.desc","limit":"30"})
+                admin_market_catalog(chat); answer_callback(query["id"],"مدیریت فروشگاه"); return
+            if data == "admin:market:add": admin_market_add_start(chat); answer_callback(query["id"],"افزودن محصول"); return
+            if data.startswith("admin:market:addcat:"): admin_market_add_start(chat,data.rsplit(":",1)[1]); answer_callback(query["id"],"دسته انتخاب شد"); return
+            if data.startswith("admin:market:item:"): admin_market_item(chat,int(data.rsplit(":",1)[1])); answer_callback(query["id"],"محصول"); return
+            if data == "admin:market:card":
+                st=USER_STATE.setdefault(str(chat),{}); st["market_card_edit"]=True; save_user_state(); send(chat,"شماره کارت ۱۶ رقمی جدید را بفرست. لغو: /cancel"); answer_callback(query["id"],"منتظر شماره کارت"); return
+            if data.startswith(("admin:market:editprice:","admin:market:editstock:")):
+                step="price" if ":editprice:" in data else "stock"; lid=int(data.rsplit(":",1)[1]); st=USER_STATE.setdefault(str(chat),{}); st["admin_market_edit_step"]=step; st["admin_market_edit_id"]=lid; save_user_state(); send(chat,"قیمت جدید به تومان را بفرست:" if step=="price" else "موجودی جدید را بفرست (صفر یعنی ناموجود)."); answer_callback(query["id"],"منتظر عدد"); return
+            if data.startswith("admin:market:toggle:"):
+                lid=int(data.rsplit(":",1)[1]); rows=db("digital_market_listings",params={"id":f"eq.{lid}","is_admin_product":"eq.true","select":"status","limit":"1"})
+                if rows:
+                    status="paused" if rows[0].get("status")=="active" else "active"; db("digital_market_listings","PATCH",{"id":f"eq.{lid}","is_admin_product":"eq.true"},{"status":status,"updated_at":datetime.now(timezone.utc).isoformat()},"return=minimal")
+                admin_market_item(chat,lid); answer_callback(query["id"],"وضعیت تغییر کرد"); return
+            if data.startswith("admin:market:delete:"):
+                lid=int(data.rsplit(":",1)[1]); db("digital_market_listings","PATCH",{"id":f"eq.{lid}","is_admin_product":"eq.true"},{"status":"paused","stock_quantity":0,"updated_at":datetime.now(timezone.utc).isoformat()},"return=minimal"); send(chat,"محصول از فروش خارج شد."); answer_callback(query["id"],"انجام شد"); return
                 if not rows:
                     send(chat,"🛍 بازار اکانت‌ها: هنوز آگهی‌ای ثبت نشده است.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
                 else:
