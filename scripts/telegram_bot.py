@@ -560,12 +560,17 @@ def shop(chat):
     products = db("products",params={"active":"eq.true","select":"id,name,service_type,price,volume_gb,duration_days","order":"created_at.desc"})
     if not products:
         send(chat,"🛒 فروشگاه فعلاً محصول فعالی ندارد. بعداً دوباره سر بزن.",menu()); return
+    package_prices = {10:100, 20:200, 50:300, 100:800}
     for p in products[:20]:
-        is_config_10gb = str(p.get("volume_gb") or "") in ("10", "10.0")
-        price = 10 if is_config_10gb else int(p.get("price") or 0)
-        title = "📦 بسته کانفیگ ۱۰ گیگ" if is_config_10gb else p["name"]
-        text = f"{title}\nنوع: {p.get('service_type','VPN')}\nحجم: {p.get('volume_gb') or 'نامحدود'} GB\nمدت: {p.get('duration_days') or 'نامحدود'} روز\nقیمت هر کاربر: {price} توکن"
-        markup={"inline_keyboard":[[{"text":"➖","callback_data":f"qty:{p['id']}:dec"},{"text":"👤 ۱ کاربر","callback_data":f"qty:{p['id']}:1"},{"text":"➕","callback_data":f"qty:{p['id']}:inc"}],[{"text":"🛍 ثبت سفارش","callback_data":f"buy:{p['id']}:1"}]]}
+        volume = int(float(p.get("volume_gb") or 0))
+        is_config_package = volume in package_prices and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ","vless","vmess"))
+        price = package_prices[volume] if is_config_package else int(p.get("price") or 0)
+        title = f"📦 بسته کانفیگ {volume} گیگ" if is_config_package else p["name"]
+        state = USER_STATE.setdefault(str(chat), {})
+        quantity = max(1, min(20, int(state.get(f"shop_qty_{p['id']}", 1))))
+        total_price = price + (quantity - 1) * 10
+        text = f"{title}\nنوع: {p.get('service_type','VPN')}\nحجم: {p.get('volume_gb') or 'نامحدود'} GB\nمدت: {p.get('duration_days') or 'نامحدود'} روز\nقیمت پایه (۱ کاربر): {price} توکن\nتعداد کاربران: {quantity}\nمبلغ کل: {total_price} توکن"
+        markup={"inline_keyboard":[[{"text":"➖","callback_data":f"qty:{p['id']}:dec"},{"text":f"👤 {quantity} کاربر","callback_data":f"qty:{p['id']}:{quantity}"},{"text":"➕","callback_data":f"qty:{p['id']}:inc"}],[{"text":f"🛍 ثبت سفارش | {total_price} توکن","callback_data":f"buy:{p['id']}:{quantity}"}]]}
         send(chat,text,markup)
 
 def my_orders(chat, user):
@@ -601,17 +606,23 @@ def request_purchase(chat,user,product_id,quantity=1):
     if not products: send(chat,"این محصول دیگر در دسترس نیست."); return
     p=products[0]
     quantity=max(1,min(20,int(quantity)))
-    is_config_10gb = str(p.get("volume_gb") or "") in ("10", "10.0") and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ"))
-    unit_price=10 if is_config_10gb else int(p.get("price") or 0)
-    product_name=("بسته کانفیگ ۱۰ گیگ" if is_config_10gb else p["name"])
+    package_prices = {10:100, 20:200, 50:300, 100:800}
+    volume = int(float(p.get("volume_gb") or 0))
+    is_config_package = volume in package_prices and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ","vless","vmess"))
+    base_price = package_prices[volume] if is_config_package else int(p.get("price") or 0)
+    product_name = f"بسته کانفیگ {volume} گیگ" if is_config_package else p["name"]
+    total = base_price + (quantity - 1) * 10
     created=[]
+    # Keep one order per user for fulfillment; split the total so the first
+    # order carries the base price and each additional user adds 10 tokens.
     for n in range(quantity):
-        payload={"telegram_id":str(user["id"]),"product_id":p["id"],"product_name":f"{product_name} (کاربر {n+1} از {quantity})" if quantity>1 else product_name,"price":unit_price,"status":"pending"}
+        order_price = base_price if n == 0 else 10
+        payload={"telegram_id":str(user["id"]),"product_id":p["id"],"product_name":f"{product_name} (کاربر {n+1} از {quantity})" if quantity>1 else product_name,"price":order_price,"status":"pending"}
         rows=db("orders","POST",payload=payload,prefer="return=representation")
         if rows: created.append(rows[0])
     if not created:
         send(chat,"⛔ ثبت سفارش انجام نشد. دوباره تلاش کن."); return
-    total=unit_price*len(created)
+    total = sum(int(x.get("price") or 0) for x in created)
     log_event(user, "purchase", {"label": product_name, "quantity":len(created), "total_tokens":total, "order_ids":[x.get("id") for x in created]})
     ids=", ".join("#"+str(x.get("id")) for x in created)
     send(chat,f"✅ درخواست خرید ثبت شد.\nبسته: {product_name}\nحجم هر کاربر: ۱۰ گیگابایت\nتعداد کاربران: {len(created)}\nقیمت هر کاربر: {unit_price} توکن\nمبلغ کل: {total} توکن\nشماره سفارش‌ها: {ids}\n\nپس از بررسی و تأیید مدیریت، کانفیگ‌ها به‌صورت جداگانه برای هر کاربر فعال می‌شوند.",menu())
@@ -1134,11 +1145,15 @@ def handle_callback(query):
             products=db("products",params={"id":f"eq.{pid}","active":"eq.true","select":"id,volume_gb,service_type","limit":"1"})
             if not products: answer_callback(query["id"],"محصول پیدا نشد"); return
             p=products[0]
-            is_config_10gb = str(p.get("volume_gb") or "") in ("10", "10.0") and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ"))
-            unit_price=10 if is_config_10gb else 0
-            markup={"inline_keyboard":[[{"text":"➖","callback_data":f"qty:{pid}:dec"},{"text":f"👤 {current} کاربر","callback_data":f"qty:{pid}:{current}"},{"text":"➕","callback_data":f"qty:{pid}:inc"}],[{"text":f"🛍 ثبت سفارش | {unit_price*current} توکن","callback_data":f"buy:{pid}:{current}"}]]}
-            answer_callback(query["id"],f"{current} کاربر | {unit_price*current} توکن")
-            send(chat,f"📦 بسته کانفیگ ۱۰ گیگ\nتعداد کاربران: {current}\nقیمت هر کاربر: {unit_price} توکن\nمبلغ کل: {unit_price*current} توکن",markup)
+            package_prices = {10:100, 20:200, 50:300, 100:800}
+            volume = int(float(p.get("volume_gb") or 0))
+            is_config_package = volume in package_prices and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ","vless","vmess"))
+            base_price = package_prices[volume] if is_config_package else int(p.get("price") or 0)
+            total_price = base_price + (current - 1) * 10
+            title = f"بسته کانفیگ {volume} گیگ" if is_config_package else "بسته انتخابی"
+            markup={"inline_keyboard":[[{"text":"➖","callback_data":f"qty:{pid}:dec"},{"text":f"👤 {current} کاربر","callback_data":f"qty:{pid}:{current}"},{"text":"➕","callback_data":f"qty:{pid}:inc"}],[{"text":f"🛍 ثبت سفارش | {total_price} توکن","callback_data":f"buy:{pid}:{current}"}]]}
+            answer_callback(query["id"],f"{current} کاربر | {total_price} توکن")
+            send(chat,f"📦 {title}\nقیمت پایه (۱ کاربر): {base_price} توکن\nتعداد کاربران: {current}\nهزینه کاربران اضافه: {(current-1)*10} توکن\nمبلغ کل: {total_price} توکن",markup)
             return
         if data.startswith("buy:"):
             parts=data.split(":")
