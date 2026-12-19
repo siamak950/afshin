@@ -304,27 +304,38 @@ def perform_logout(chat):
          menu())
 
 def send_role_menu(chat):
-    """Show a role-colored visual menu inside the bot chat."""
+    """Show a role-colored menu banner with role-appropriate interactive actions."""
     if str(chat) == ADMIN_ID and not USER_STATE.get(str(chat), {}).get("admin_main_logged_out", False):
         color, role = "0756b8", "مدیر اصلی"
+        rows = [
+            [{"text":"🛠 پنل مدیریت","callback_data":"admin:home"}],
+            [{"text":"🛒 بررسی سفارش‌ها","callback_data":"admin:orders"}],
+            [{"text":"👥 کاربران","callback_data":"admin:users"},{"text":"📊 آمار","callback_data":"admin:stats"}],
+            [{"text":"⚙️ تنظیمات","callback_data":"admin:settings"}],
+            [{"text":"🚪 خروج از حساب","callback_data":"admin:logout"}]
+        ]
+        caption = "🔵 منوی مدیر اصلی\nدسترسی کامل مدیریت از دکمه‌های زیر."
     elif is_admin(chat):
         color, role = "168447", "مدیر"
+        rows = [
+            [{"text":"🛒 بررسی سفارش‌ها","callback_data":"admin:orders"}],
+            [{"text":"🚪 خروج از حساب","callback_data":"admin:logout"}]
+        ]
+        caption = "🟢 منوی مدیر\nامکان بررسی و تأیید یا رد سفارش‌ها."
     else:
         color, role = "151515", "مشتری"
+        rows = [
+            [{"text":"👤 مشاهده حساب کاربری خودم","callback_data":"customer:account"}],
+            [{"text":"🚪 خروج از حساب","callback_data":"account:logout"}]
+        ]
+        caption = "⚫ منوی مشتری\nدسترسی این بخش فقط برای مشاهده حساب کاربری خودت است."
     photo = f"https://placehold.co/900x500/{color}/ffffff/png?text=AFSHIN+VPN+%7C+{urllib.parse.quote(role)}"
-    if role == "مشتری":
-        markup = {"inline_keyboard":[
-            [{"text":"👤 مشاهده حساب کاربری خودم","callback_data":"customer:account"}]
-        ]}
-        caption = "🌐 منوی مشتری\nدسترسی این بخش فقط برای مشاهده حساب کاربری خودت است."
-    else:
-        markup = {"inline_keyboard":[[{"text":"🚪 خروج از حساب مدیریت","callback_data":"admin:logout"}]]}
-        caption = f"🌐 منوی {role}\nاز دکمه‌های منوی پایین برای استفاده از ربات استفاده کن."
+    markup = {"inline_keyboard": rows}
     try:
         send_photo(chat, photo, caption, markup)
     except Exception as exc:
         print(f"Role menu image failed: {type(exc).__name__}: {exc}", flush=True)
-        send(chat, f"🌐 منوی {role}", menu())
+        send(chat, caption, markup)
 
 def menu():
     return {"keyboard":[
