@@ -543,7 +543,9 @@ def football_league_search(chat, query):
       "status_short":"eq.NS","kickoff_at":f"gte.{now.isoformat()}",
       "select":"fixture_id,league_id,league_name,league_country,home_name,away_name,kickoff_at",
       "order":"kickoff_at.asc","limit":"1000"})
-    q=query.strip().casefold()\n    aliases={"لیگ برتر ایران":"persian gulf pro league","لیگ برتر خلیج فارس":"persian gulf pro league","ایران":"iran","لیگ آزادگان":"azadegan league","جام حذفی":"hazfi cup"}\n    q=aliases.get(q,q)
+    q=query.strip().casefold()
+    aliases={"لیگ برتر ایران":"persian gulf pro league","لیگ برتر خلیج فارس":"persian gulf pro league","ایران":"iran","لیگ آزادگان":"azadegan league","جام حذفی":"hazfi cup"}
+    q=aliases.get(q,q)
     found={}
     for row in rows:
         kickoff=datetime.fromisoformat(row["kickoff_at"].replace("Z","+00:00"))
