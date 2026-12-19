@@ -1,0 +1,38 @@
+name: Afshin validation
+
+on:
+  push:
+    branches:
+      - feature/pro-manager-foundation
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python modules
+        run: python -m compileall -q scripts
+      - name: Parse Supabase SQL migrations
+        run: |
+          python -m pip install --disable-pip-version-check pglast
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+          files = sorted(Path("supabase").glob("*.sql"))
+          if not files:
+              raise SystemExit("No SQL migrations found")
+          for path in files:
+              parse_sql(path.read_text(encoding="utf-8"))
+              print(f"OK: {path}")
+          PY

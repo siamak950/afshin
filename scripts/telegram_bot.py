@@ -166,7 +166,17 @@ def customer_registration_message(chat,text,message_id=None):
         expiry=datetime.fromtimestamp(time.time()+8*60*60,timezone.utc).isoformat()
         db("customer_sessions","POST",payload={"telegram_id":str(chat),"expires_at":expiry},prefer="resolution=merge-duplicates,return=minimal")
         USER_STATE.setdefault(str(chat),{}).pop("bot_logged_out",None); save_user_state()
-        send(chat,"✅ حساب مشتری ساخته شد و وارد شدی. سوابق قبلی، خریدها و کیف پول متصل به همین تلگرام حفظ شده‌اند.",menu())
+        # Send a one-time celebration sticker after successful first-time registration.
+        # Configure WELCOME_STICKER_FILE_ID with a Telegram sticker file_id in the host environment.
+        sticker_id = os.environ.get("WELCOME_STICKER_FILE_ID", "").strip()
+        if sticker_id:
+            try:
+                api("sendSticker", {"chat_id":chat, "sticker":sticker_id})
+            except Exception as sticker_exc:
+                print(f"Welcome sticker failed: {type(sticker_exc).__name__}: {sticker_exc}", flush=True)
+                send(chat,"🎉🎊 ثبت‌نامت با موفقیت انجام شد! به خانواده AFSHIN خوش اومدی 🥳",menu())
+        else:
+            send(chat,"🎉🎊 ثبت‌نامت با موفقیت انجام شد! به خانواده AFSHIN خوش اومدی 🥳\n\nبرای فعال‌کردن استیکر جشن، مدیر باید شناسه استیکر را در تنظیمات ربات ثبت کند.",menu())
         send_role_menu(chat)
     except Exception as exc:
         print(f"Customer registration failed: {type(exc).__name__}: {exc}",flush=True)
@@ -346,12 +356,12 @@ def send_batch(chat, user_id, kind):
     title = {"configs":"📥 کانفیگ‌های V2Ray / Xray",
              "mtproto":"🛰 پروکسی‌های MTProto",
              "socks5":"🔌 پروکسی‌های SOCKS5"}[kind]
-    chunks, current = [], title + "\\n━━━━━━━━━━━━━━\\n"
+    chunks, current = [], title + "\n━━━━━━━━━━━━━━\n"
     for n, (idx, line) in enumerate(selected, 1):
-        item = f"{n}. {line}\\n"
+        item = f"{n}. {line}\n"
         if len(current) + len(item) > 3700 and len(current) > len(title) + 20:
             chunks.append(current.rstrip())
-            current = title + " (ادامه)\\n━━━━━━━━━━━━━━\\n"
+            current = title + " (ادامه)\n━━━━━━━━━━━━━━\n"
         current += item
     chunks.append(current.rstrip())
     for chunk in chunks:
@@ -427,16 +437,395 @@ def send_role_menu(chat):
         print(f"Role menu image failed: {type(exc).__name__}: {exc}", flush=True)
         send(chat, caption, markup)
 
+
+# ---------------- Free-play chance game ----------------
+CHANCE_BUCKETS = [
+    "🔻 افت شدید (۴٪ یا بیشتر)", "📉 افت ملایم (۱٪ تا ۴٪)",
+    "➖ تقریباً بدون تغییر (±۱٪)", "📈 رشد ملایم (۱٪ تا ۴٪)", "🚀 رشد شدید (۴٪ یا بیشتر)"
+]
+CHANCE_SPARK = "▁▂▃▄▅▆▇█"
+
+def chance_create_round():
+    if not db_ready(): raise RuntimeError("Supabase is not configured")
+    now=datetime.now(timezone.utc)
+    seed=secrets.token_bytes(32)
+    start=1000.0
+    path=[round(start,4)]
+    price=start
+    for step in range(1,61):
+        digest=hmac.new(seed,str(step).encode("ascii"),hashlib.sha256).digest()
+        move=(int.from_bytes(digest[:4],"big")/4294967295.0)*0.03-0.015
+        if digest[4] < 8:
+            move += (0.055 if digest[5] & 1 else -0.055)
+        price=max(100.0,min(5000.0,price*(1.0+move)))
+        path.append(round(price,4))
+    payload={"starts_at":now.isoformat(),"ends_at":(now+__import__("datetime").timedelta(seconds=60)).isoformat(),
+      "start_price":start,"price_path":path,"seed_hash":hashlib.sha256(seed).hexdigest(),"secret_seed":seed.hex(),"status":"active"}
+    try:
+        rows=db("chance_game_rounds","POST",payload=payload,prefer="return=representation")
+        return rows[0]
+    except Exception:
+        active=db("chance_game_rounds",params={"status":"eq.active","select":"*","limit":"1"})
+        if active: return active[0]
+        raise
+
+def chance_get_round():
+    rows=db("chance_game_rounds",params={"status":"eq.active","select":"*","limit":"1"})
+    if rows:
+        row=rows[0]
+        ends=datetime.fromisoformat(row["ends_at"].replace("Z","+00:00"))
+        if datetime.now(timezone.utc)>=ends:
+            db_rpc("chance_settle_round",{"p_round_id":int(row["id"])})
+        else:
+            return row
+    return chance_create_round()
+
+def chance_wallet(chat):
+    rows=db("chance_game_wallets",params={"telegram_id":f"eq.{chat}","select":"points,last_daily_claim","limit":"1"})
+    return rows[0] if rows else {"points":0,"last_daily_claim":None}
+
+def chance_bucket_for(price,start):
+    change=price/start-1
+    if change<=-0.04: return 0
+    if change < -0.01: return 1
+    if change <= 0.01: return 2
+    if change < 0.04: return 3
+    return 4
+
+
+# ---------------- Football prediction game (free, non-cash points) ----------------
+FOOTBALL_STATUS = {
+    "NS":"⏳ شروع‌نشده", "1H":"🟢 نیمه اول", "HT":"⏸ بین دو نیمه",
+    "2H":"🟢 نیمه دوم", "ET":"🟢 وقت اضافه", "P":"⚽ ضربات پنالتی",
+    "FT":"🏁 پایان", "AET":"🏁 پایان وقت اضافه", "PEN":"🏁 پایان با پنالتی",
+    "PST":"📅 به تعویق افتاده", "CANC":"❌ لغو شده", "ABD":"⚠️ نیمه‌تمام"
+}
+FOOTBALL_PICKS = {"1":"برد میزبان","X":"مساوی","2":"برد مهمان"}
+
+def football_wallet(chat):
+    rows=db("football_wallets",params={"telegram_id":f"eq.{chat}","select":"points","limit":"1"})
+    if not rows:
+        db("football_wallets","POST",{"on_conflict":"telegram_id"},{"telegram_id":str(chat)},
+           "resolution=ignore-duplicates,return=minimal")
+        rows=db("football_wallets",params={"telegram_id":f"eq.{chat}","select":"points","limit":"1"})
+    return int(rows[0].get("points") or 0) if rows else 0
+
+def football_home(chat,user):
+    if not db_ready():
+        send(chat,"⚽ بخش فوتبال فعلاً به پایگاه داده متصل نیست."); return
+    try:
+        profile_for(user)
+        balance=football_wallet(chat)
+        live=db("football_matches",params={"status_short":"in.(1H,HT,2H,ET,P)","select":"fixture_id,league_name,league_country,home_name,away_name,home_logo,away_logo,kickoff_at,status_short,elapsed,home_goals,away_goals","order":"kickoff_at.asc","limit":"12"})
+        now=datetime.now(timezone.utc).isoformat()
+        upcoming=db("football_matches",params={"status_short":"eq.NS","kickoff_at":f"gte.{now}","select":"fixture_id,league_name,league_country,home_name,away_name,kickoff_at,status_short,elapsed,home_goals,away_goals","order":"kickoff_at.asc","limit":"20"})
+        seen=set()
+        matches=[]
+        for row in live+upcoming:
+            fid=int(row["fixture_id"])
+            if fid not in seen:
+                seen.add(fid); matches.append(row)
+        matches=matches[:12]
+        lines=["⚽ پیش‌بینی مسابقات فوتبال","━━━━━━━━━━━━━━",
+          f"🪙 موجودی امتیاز فوتبال: {balance:,}",
+          "امتیازها مجازی‌اند و به کیف پول اینترنت یا پرداخت واقعی متصل نیستند.",
+          "", "🟢 زنده و نزدیک‌ترین مسابقات:"]
+        keyboard=[]
+        if not matches:
+            lines.append("فعلاً مسابقه‌ای در فهرست داده‌های دریافتی نیست.")
+        for row in matches:
+            status=FOOTBALL_STATUS.get(row.get("status_short"),row.get("status_short") or "نامشخص")
+            score=(f"{row.get('home_goals') or 0} - {row.get('away_goals') or 0}"
+                   if row.get("status_short") in ("1H","HT","2H","ET","P","FT","AET","PEN") else "هنوز شروع نشده")
+            minute=f" | دقیقه {row.get('elapsed')}" if row.get("elapsed") is not None else ""
+            league=row.get("league_name") or "مسابقه"
+            country=row.get("league_country") or ""
+            lines.append(f"\n{league} {('· '+country) if country else ''}\n{row.get('home_name')}  {score}  {row.get('away_name')}\n{status}{minute}")
+            keyboard.append([{"text":f"⚽ {str(row.get('home_name') or '')[:16]} - {str(row.get('away_name') or '')[:16]}",
+                              "callback_data":f"football:match:{int(row['fixture_id'])}"}])
+        keyboard += [[{"text":"🔄 تازه‌سازی مسابقات","callback_data":"football:home"}],
+                     [{"text":"📋 پیش‌بینی‌های من","callback_data":"football:mine"}],
+                     [{"text":"⬅️ بازگشت به شرط‌بندی","callback_data":"chance:home"}]]
+        send(chat,"\n".join(lines),{"inline_keyboard":keyboard})
+    except Exception as exc:
+        print(f"Football home failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ فهرست فوتبال آماده نیست. migration فوتبال و کلید API را بررسی کن.")
+
+def football_match_page(chat,fixture_id):
+    rows=db("football_matches",params={"fixture_id":f"eq.{int(fixture_id)}","select":"*","limit":"1"})
+    if not rows:
+        send(chat,"این مسابقه هنوز از سرویس اطلاعات فوتبال دریافت نشده است."); return
+    row=rows[0]; status=row.get("status_short") or "NS"
+    score=f"{row.get('home_goals') if row.get('home_goals') is not None else '-'} - {row.get('away_goals') if row.get('away_goals') is not None else '-'}"
+    text_out=(f"⚽ {row.get('home_name')}  مقابل  {row.get('away_name')}\n"
+      f"🏆 {row.get('league_name') or 'مسابقه'} | {row.get('league_country') or ''}\n"
+      f"📊 نتیجه: {score}\n{FOOTBALL_STATUS.get(status,status)}"
+      +(f" | دقیقه {row.get('elapsed')}" if row.get("elapsed") is not None else "")
+      +f"\n🕒 شروع: {fmt_date(row.get('kickoff_at'))}\n\n"
+      "پیش‌بینی فقط تا پیش از شروع مسابقه باز است. امتیازها غیرمالی‌اند.")
+    keyboard=[]
+    if status=="NS":
+        keyboard=[[{"text":"1️⃣ برد میزبان","callback_data":f"football:pick:{int(fixture_id)}:1"}],
+                  [{"text":"❎ مساوی","callback_data":f"football:pick:{int(fixture_id)}:X"}],
+                  [{"text":"2️⃣ برد مهمان","callback_data":f"football:pick:{int(fixture_id)}:2"}]]
+    keyboard.append([{"text":"🔙 فهرست مسابقات","callback_data":"football:home"}])
+    send(chat,text_out,{"inline_keyboard":keyboard})
+
+def football_submit_bet(chat,text):
+    state=USER_STATE.setdefault(str(chat),{})
+    if state.get("football_bet_step")!="stake": return False
+    if text=="/cancel":
+        state.pop("football_bet_step",None); state.pop("football_fixture_id",None); state.pop("football_pick",None); save_user_state()
+        send(chat,"ثبت پیش‌بینی لغو شد."); return True
+    try:
+        stake=int(text.replace(",","").replace("٬","").strip())
+        if not 1<=stake<=1000000000000: raise ValueError("range")
+        result=db_rpc("football_place_prediction",{
+          "p_telegram_id":str(chat),"p_fixture_id":int(state["football_fixture_id"]),
+          "p_pick":str(state["football_pick"]),"p_stake":stake})
+        if not result.get("ok"):
+            send(chat,"⛔ "+str(result.get("error","ثبت پیش‌بینی انجام نشد"))); return True
+        fixture_id=int(state["football_fixture_id"])
+        state.pop("football_bet_step",None); state.pop("football_fixture_id",None); state.pop("football_pick",None); save_user_state()
+        send(chat,f"✅ پیش‌بینی فوتبال ثبت شد.\nمبلغ: {stake:,} امتیاز\nموجودی: {int(result.get('points') or 0):,}\n\nدر صورت درست بودن پیش‌بینی، ۳ برابر مبلغ به امتیاز فوتبال اضافه می‌شود.")
+        football_match_page(chat,fixture_id)
+    except Exception as exc:
+        print(f"Football prediction failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⛔ مبلغ معتبر وارد کن یا /cancel بزن. اگر خطا ادامه داشت migration فوتبال را بررسی کن.")
+    return True
+
+def football_my_predictions(chat):
+    rows=db("football_predictions",params={"telegram_id":f"eq.{chat}","select":"fixture_id,pick,stake_points,payout_points,status,created_at","order":"created_at.desc","limit":"15"})
+    if not rows:
+        send(chat,"📋 هنوز پیش‌بینی فوتبالی ثبت نکرده‌ای.",{"inline_keyboard":[[{"text":"⚽ مسابقات فوتبال","callback_data":"football:home"}]]}); return
+    lines=["📋 پیش‌بینی‌های اخیر تو","━━━━━━━━━━━━━━"]
+    for p in rows:
+        match=db("football_matches",params={"fixture_id":f"eq.{p['fixture_id']}","select":"home_name,away_name,home_goals,away_goals","limit":"1"})
+        title=(f"{match[0].get('home_name')} - {match[0].get('away_name')}" if match else f"مسابقه #{p['fixture_id']}")
+        status={"pending":"در انتظار نتیجه","won":"برنده","lost":"بازنده","refunded":"امتیاز برگشت داده شد"}.get(p.get("status"),p.get("status"))
+        lines.append(f"\n{title}\nانتخاب: {FOOTBALL_PICKS.get(p['pick'],p['pick'])} | مبلغ: {int(p['stake_points']):,}\nوضعیت: {status} | دریافتی: {int(p.get('payout_points') or 0):,}")
+    send(chat,"\n".join(lines),{"inline_keyboard":[[{"text":"⚽ بازگشت به فوتبال","callback_data":"football:home"}]]})
+
+def chance_home(chat,user):
+    if not db_ready(): send(chat,"🎲 بازی شانس فعلاً به پایگاه داده متصل نیست."); return
+    try:
+        profile_for(user)
+        row=chance_get_round()
+        path=row.get("price_path") or []
+        if isinstance(path,str): path=json.loads(path)
+        start_time=datetime.fromisoformat(row["starts_at"].replace("Z","+00:00"))
+        elapsed=max(0,min(60,int((datetime.now(timezone.utc)-start_time).total_seconds())))
+        current=float(path[elapsed]) if path else float(row["start_price"])
+        points=int(chance_wallet(chat).get("points") or 0)
+        values=path[:elapsed+1] if path else [current]
+        lo=min(values); hi=max(values); span=max(0.000001,hi-lo)
+        spark="".join(CHANCE_SPARK[min(7,int((float(v)-lo)/span*7))] for v in values[-48:])
+        remaining=max(0,60-int((datetime.now(timezone.utc)-start_time).total_seconds()))
+        recent=db("chance_game_rounds",params={"status":"eq.settled","select":"id,result_bucket,final_price","order":"id.desc","limit":"1"})
+        last_text=(f"\nنتیجه دور قبل: {CHANCE_BUCKETS[int(recent[0]['result_bucket'])]} | قیمت نهایی {float(recent[0]['final_price']):.2f}" if recent and recent[0].get("result_bucket") is not None else "")
+        text_out=(f"🎲 بازار شانس | دور #{row['id']}\n━━━━━━━━━━━━━━\n"
+          f"امتیاز بازی: {points:,}\nقیمت شروع: {float(row['start_price']):.2f}\nقیمت فعلی: {current:.2f}\n"
+          f"زمان باقی‌مانده: {remaining} ثانیه\n\n{spark}\n\n"
+          "پیش‌بینی کن قیمت نهایی این دور در کدام محدوده قرار می‌گیرد.\n"
+          "در صورت پیش‌بینی درست، ۴ برابر امتیاز شرط به کیف امتیاز بازی برمی‌گردد.\n"
+          "هر روز ۱۰۰ امتیاز رایگان دریافت کن. امتیازها خریدنی، قابل‌انتقال یا نقدشدنی نیستند."
+          +last_text)
+        rows_markup=[[{"text":label,"callback_data":f"chance:bet:{i}"}] for i,label in enumerate(CHANCE_BUCKETS)]
+        rows_markup += [[{"text":"🎁 دریافت ۱۰۰ امتیاز روزانه","callback_data":"chance:daily"}],
+                        [{"text":"👥 مسابقات گروهی","callback_data":"chance:group"}],
+                        [{"text":"⚽ پیش‌بینی فوتبال","callback_data":"football:home"}],
+                        [{"text":"🔄 تازه‌سازی نمودار","callback_data":"chance:home"}]]
+        send(chat,text_out,{"inline_keyboard":rows_markup})
+    except Exception as exc:
+        print(f"Chance game display failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ بازی شانس آماده نیست. مطمئن شو migration بازی در Supabase اجرا شده است.")
+
+
+def chance_admin_settings():
+    rows=db("chance_admin_settings",params={"id":"eq.1","select":"group_entry_points","limit":"1"})
+    return rows[0] if rows else {"group_entry_points":10}
+
+def chance_admin_panel(chat):
+    cfg=chance_admin_settings()
+    waiting=db("chance_group_rooms",params={"status":"eq.waiting","select":"id","limit":"1000"})
+    running=db("chance_group_rooms",params={"status":"eq.matched","select":"id","limit":"1000"})
+    finished=db("chance_group_rooms",params={"status":"in.(settled,cancelled)","select":"id","limit":"1000"})
+    send(chat,
+      "🎯 مدیریت بازی شانس\n━━━━━━━━━━━━━━\n"
+      f"ورودی پیش‌فرض مسابقات گروهی: {int(cfg.get('group_entry_points') or 10):,} امتیاز رایگان\n"
+      f"در صف انتظار: {len(waiting)} اتاق\nدر حال اجرا: {len(running)} اتاق\nپایان‌یافته/لغوشده: {len(finished)} اتاق\n\n"
+      "امتیازهای این بازی رایگان‌اند و به کیف پول پولی متصل نیستند.",
+      {"inline_keyboard":[
+        [{"text":"✏️ تغییر مبلغ ورود مسابقات","callback_data":"admin:chance:entry"}],
+        [{"text":f"⏳ صف انتظار ({len(waiting)})","callback_data":"admin:chance:rooms:waiting"}],
+        [{"text":f"▶️ مسابقات در حال اجرا ({len(running)})","callback_data":"admin:chance:rooms:matched"}],
+        [{"text":f"🏁 برندگان و بازندگان ({len(finished)})","callback_data":"admin:chance:rooms:settled"}],
+        [{"text":"👤 مشاهده/ویرایش امتیاز بازیکن","callback_data":"admin:chance:player"}],
+        [{"text":"📋 فهرست بازیکنان و موجودی","callback_data":"admin:chance:players"}],
+        [{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]
+      ]})
+
+def chance_admin_rooms(chat,status):
+    labels={"waiting":"⏳ صف انتظار","matched":"▶️ در حال اجرا","settled":"🏁 نتایج مسابقات"}
+    rows=db("chance_group_rooms",params={"status":f"eq.{status}","select":"id,capacity,stake_points,total_pool,round_id,created_at,ends_at,result_bucket","order":"created_at.desc","limit":"15"})
+    if not rows:
+        send(chat,f"{labels.get(status,status)}: موردی پیدا نشد.",{"inline_keyboard":[[{"text":"⬅️ مدیریت بازی شانس","callback_data":"admin:chance"}]]}); return
+    for room in rows:
+        players=db("chance_group_players",params={"room_id":f"eq.{room['id']}","select":"telegram_id,prediction_bucket,payout_points","order":"joined_at.asc","limit":"100"})
+        lines=[f"{labels.get(status,status)} | اتاق #{room['id']}",
+          f"ظرفیت: {len(players)}/{room['capacity']} | ورودی: {int(room['stake_points']):,} امتیاز",
+          f"مجموع امتیازها: {int(room.get('total_pool') or 0):,} | دور: #{room.get('round_id')}"]
+        if room.get("ends_at"): lines.append(f"پایان: {fmt_date(room.get('ends_at'))}")
+        if status=="settled" and room.get("result_bucket") is not None:
+            lines.append(f"نتیجه: {CHANCE_BUCKETS[int(room['result_bucket'])]}")
+        lines.append("بازیکنان:")
+        for p in players:
+            pred=CHANCE_BUCKETS[int(p["prediction_bucket"])] if p.get("prediction_bucket") is not None else "بدون پیش‌بینی"
+            outcome=("برنده" if int(p.get("payout_points") or 0)>0 else "بازنده/بدون جایزه") if status=="settled" else "در انتظار"
+            lines.append(f"• {p['telegram_id']} | {pred} | {outcome} | دریافتی: {int(p.get('payout_points') or 0)}")
+        send(chat,"\n".join(lines))
+    send(chat,"برای برگشت به مدیریت بازی از دکمه زیر استفاده کن.",{"inline_keyboard":[[{"text":"⬅️ مدیریت بازی شانس","callback_data":"admin:chance"}]]})
+
+def chance_admin_player_start(chat):
+    state=USER_STATE.setdefault(str(chat),{})
+    state["chance_admin_step"]="player"
+    save_user_state()
+    send(chat,"شناسه تلگرام بازیکن و مقدار تغییر امتیاز را با | جدا کن.\nمثال افزایش: 123456|50\nمثال کاهش: 123456|-20\nبرای مشاهده موجودی 123456|0 وارد کن.\nبرای لغو /cancel را بفرست.")
+ 
+def chance_admin_players(chat):
+    rows=db("chance_game_wallets",params={"select":"telegram_id,points","order":"points.desc","limit":"30"})
+    if not rows:
+        send(chat,"👥 هنوز کیف پول بازی برای بازیکنی ساخته نشده است.",{"inline_keyboard":[[{"text":"⬅️ مدیریت بازی شانس","callback_data":"admin:chance"}]]})
+        return
+    keyboard=[]
+    lines=["👥 بازیکنان و موجودی امتیاز بازی","━━━━━━━━━━━━━━"]
+    for row in rows:
+        tid=str(row.get("telegram_id") or "")
+        points=int(row.get("points") or 0)
+        lines.append(f"• {tid} | {points:,} سکه")
+        if tid.isdigit():
+            keyboard.append([{"text":f"👤 {tid} | {points:,}","callback_data":f"admin:chance:player:{tid}"}])
+    keyboard.append([{"text":"⬅️ مدیریت بازی شانس","callback_data":"admin:chance"}])
+    send(chat,"\n".join(lines),{"inline_keyboard":keyboard})
+
+def chance_admin_player_history(chat,tid):
+    rows=db("chance_admin_point_adjustments",params={"telegram_id":f"eq.{tid}","select":"delta_points,balance_after,admin_telegram_id,reason,created_at","order":"created_at.desc","limit":"10"})
+    lines=[f"📜 گردش امتیاز بازیکن {tid}","━━━━━━━━━━━━━━"]
+    if not rows: lines.append("سابقه‌ای برای تغییر دستی امتیاز ثبت نشده است.")
+    for row in rows:
+        delta=int(row.get("delta_points") or 0)
+        lines.append(f"• {'+' if delta>0 else ''}{delta:,} | موجودی: {int(row.get('balance_after') or 0):,}\nمدیر: {row.get('admin_telegram_id')} | {fmt_date(row.get('created_at'))}")
+    send(chat,"\n".join(lines),{"inline_keyboard":[[{"text":"✏️ تغییر موجودی","callback_data":f"admin:chance:player:{tid}"}],[{"text":"⬅️ فهرست بازیکنان","callback_data":"admin:chance:players"}]]})
+
+def chance_group_menu(chat):
+    caps=[2,4,10,20,50,100]
+    entry=int(chance_admin_settings().get("group_entry_points") or 10)
+    markup={"inline_keyboard":[[{"text":f"👥 مسابقه {n} نفره","callback_data":f"chance:group:cap:{n}"}] for n in caps]+[[{"text":"🔙 بازگشت","callback_data":"chance:home"}]]}
+    send(chat,f"👥 مسابقات گروهی\n━━━━━━━━━━━━━━\nظرفیت اتاق را انتخاب کن. مبلغ ورود فعلی {entry:,} امتیاز است.\n\nورودی فقط از امتیاز رایگان بازی کسر می‌شود؛ توکن کیف پول اصلی قابل استفاده نیست.",markup)
+
+def chance_group_page(chat,room_id):
+    try:
+        rooms=db("chance_group_rooms",params={"id":f"eq.{int(room_id)}","select":"*","limit":"1"})
+        if not rooms: send(chat,"این اتاق پیدا نشد."); return
+        room=rooms[0]
+        players=db("chance_group_players",params={"room_id":f"eq.{int(room_id)}","select":"telegram_id,prediction_bucket","order":"joined_at.asc"})
+        mine=next((p for p in players if str(p.get("telegram_id"))==str(chat)),None)
+        if not mine: send(chat,"تو عضو این اتاق نیستی."); return
+        status=room.get("status")
+        if status=="waiting":
+            markup={"inline_keyboard":[[{"text":"❌ لغو درخواست و بازگشت امتیاز","callback_data":f"chance:group:cancel:{room_id}"}],[{"text":"🔄 تازه‌سازی وضعیت","callback_data":f"chance:group:room:{room_id}"}]]}
+            send(chat,f"⏳ در صف مسابقه گروهی\nاتاق #{room_id}\nظرفیت: {len(players)}/{room['capacity']} نفر\nورودی هر نفر: {int(room['stake_points']):,} امتیاز\n\nبه محض تکمیل ظرفیت مسابقه شروع می‌شود.",markup); return
+        if status=="matched":
+            ends=datetime.fromisoformat(room["ends_at"].replace("Z","+00:00"))
+            remaining=max(0,int((ends-datetime.now(timezone.utc)).total_seconds()))
+            if remaining==0:
+                rounds=db("chance_game_rounds",params={"id":f"eq.{int(room['round_id'])}","select":"id,status,ends_at,result_bucket","limit":"1"})
+                if rounds:
+                    rr=rounds[0]
+                    if rr.get("status")!="settled":
+                        db_rpc("chance_settle_round",{"p_round_id":int(room["round_id"])})
+                        rounds=db("chance_game_rounds",params={"id":f"eq.{int(room['round_id'])}","select":"id,status,result_bucket","limit":"1"})
+                    if rounds and rounds[0].get("result_bucket") is not None:
+                        result=db_rpc("chance_group_settle",{"p_room_id":int(room_id),"p_result_bucket":int(rounds[0]["result_bucket"])})
+                        if result.get("ok"):
+                            send(chat,f"🏁 مسابقه تمام شد!\nبرندگان: {result.get('winners',0)} نفر\nاستخر امتیاز: {int(room.get('total_pool') or 0):,}\nبرای دیدن موجودی، بازی را تازه‌سازی کن.")
+                            return
+            markup={"inline_keyboard":[[{"text":label,"callback_data":f"chance:group:predict:{room_id}:{i}"}] for i,label in enumerate(CHANCE_BUCKETS)]+[[{"text":"🔄 تازه‌سازی اتاق","callback_data":f"chance:group:room:{room_id}"}]]}
+            pred=("ثبت‌شده: "+CHANCE_BUCKETS[int(mine["prediction_bucket"])] if mine.get("prediction_bucket") is not None else "هنوز پیش‌بینی نکردی.")
+            send(chat,f"🎯 مسابقه گروهی #{room_id}\nشرکت‌کنندگان: {len(players)}/{room['capacity']}\nمجموع امتیازها: {int(room['total_pool']):,}\nزمان باقی‌مانده: {remaining} ثانیه\nوضعیت تو: {pred}\n\nمحدوده نهایی نمودار را انتخاب کن. برندگان، استخر امتیاز را به‌طور مساوی تقسیم می‌کنند.",markup if mine.get("prediction_bucket") is None else {"inline_keyboard":[[{"text":"🔄 تازه‌سازی اتاق","callback_data":f"chance:group:room:{room_id}"}]]}); return
+        if status=="settled":
+            send(chat,f"🏁 مسابقه #{room_id} تسویه شده است. نتیجه: {CHANCE_BUCKETS[int(room.get('result_bucket') or 0)]}\nموجودی امتیاز بازی: {int(chance_wallet(chat).get('points') or 0):,}"); return
+        send(chat,"این اتاق بسته شده است.")
+    except Exception as exc:
+        print(f"Chance group page failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ نمایش اتاق ممکن نشد. migration مسابقات گروهی را بررسی کن.")
+
+def chance_group_submit_stake(chat,text):
+    state=USER_STATE.setdefault(str(chat),{})
+    if state.get("chance_group_step")!="stake": return False
+    if text=="/cancel":
+        state.pop("chance_group_step",None); state.pop("chance_group_capacity",None); save_user_state()
+        send(chat,"درخواست مسابقه لغو شد."); return True
+    raw=text.replace(",","").replace("٬","").strip()
+    if not raw.isdigit() or not 1<=int(raw)<=1000:
+        send(chat,"ورودی باید بین ۱ تا ۱۰۰۰ امتیاز بازی باشد. برای لغو /cancel را بفرست."); return True
+    try:
+        row=chance_get_round()
+        result=db_rpc("chance_group_join",{"p_telegram_id":str(chat),"p_capacity":int(state["chance_group_capacity"]),"p_stake":int(raw),"p_round_id":int(row["id"])})
+        state.pop("chance_group_step",None); state.pop("chance_group_capacity",None); save_user_state()
+        if not result.get("ok"):
+            send(chat,"⛔ "+str(result.get("error","ورود به مسابقه انجام نشد"))); return True
+        room_id=int(result["room_id"])
+        send(chat,f"✅ درخواستت ثبت شد!\nاتاق: #{room_id}\nشرکت‌کنندگان: {result['players']}/{result['capacity']}\nامتیاز ورودی: {int(raw):,}\nموجودی باقی‌مانده: {int(result.get('points',0)):,}\n\nبرای دیدن وضعیت اتاق از دکمه زیر استفاده کن.",{"inline_keyboard":[[{"text":"👥 مشاهده اتاق","callback_data":f"chance:group:room:{room_id}"}]]})
+        if result.get("status")=="matched":
+            chance_group_page(chat,room_id)
+    except Exception as exc:
+        print(f"Chance group join failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ ثبت درخواست انجام نشد. مطمئن شو migration مسابقات گروهی اجرا شده است.")
+    return True
+
+def chance_submit_bet(chat,text):
+    state=USER_STATE.setdefault(str(chat),{})
+    if state.get("chance_bet_step")!="amount": return False
+    if text=="/cancel":
+        state.pop("chance_bet_step",None); state.pop("chance_bet_round",None); state.pop("chance_bet_bucket",None); save_user_state()
+        send(chat,"ثبت پیش‌بینی لغو شد."); return True
+    raw=text.replace(",","").replace("٬","").strip()
+    if not raw.isdigit() or not 1<=int(raw)<=1000:
+        send(chat,"مبلغ باید عددی بین ۱ تا ۱۰۰۰ امتیاز باشد. برای لغو /cancel را بفرست."); return True
+    try:
+        chosen_bucket=int(state["chance_bet_bucket"])
+        result=db_rpc("chance_place_prediction",{"p_telegram_id":str(chat),"p_round_id":int(state["chance_bet_round"]),
+          "p_bucket":int(state["chance_bet_bucket"]),"p_wager":int(raw)})
+        state.pop("chance_bet_step",None); state.pop("chance_bet_round",None); state.pop("chance_bet_bucket",None); save_user_state()
+        if result.get("ok"):
+            send(chat,f"✅ پیش‌بینی ثبت شد!\nمحدوده: {CHANCE_BUCKETS[chosen_bucket]}\nشرط: {int(raw)} امتیاز\nموجودی باقی‌مانده: {int(result.get('points',0)):,} امتیاز")
+        else: send(chat,"⛔ "+str(result.get("error","ثبت پیش‌بینی انجام نشد")))
+        chance_home(chat,{"id":int(chat)})
+    except Exception as exc:
+        print(f"Chance bet failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ ثبت پیش‌بینی ناموفق بود. ممکن است دور تمام شده باشد یا migration اجرا نشده باشد.")
+    return True
+
 def menu():
     return {"keyboard":[
-        [{"text":"👤 حساب کاربری من"},{"text":"💰 کیف پول"}],
-        [{"text":"🛒 فروشگاه"},{"text":"📦 خریدهای من"}],
-        [{"text":"📡 اشتراک‌های فعال"},{"text":"🔄 تعویض کانفیگ"}],
-        [{"text":"📥 دریافت کانفیگ"},{"text":"🛰 پروکسی تلگرام"}],
-        [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}],
-        [{"text":"🔐 ورود مدیران"}],
-        [{"text":"🚪 خروج از حساب کاربری"}]
+        [{"text":"🔐 ورود / ثبت‌نام مشتری"},{"text":"🛡 ورود مدیر"}],
+        [{"text":"🌐 بخش اینترنت"}],
+        [{"text":"🎯 شرط‌بندی"}],
+        [{"text":"🏷 مناقصه‌ها"}],
+        [{"text":"🚪 خروج از حساب"}]
     ],"resize_keyboard":True,"is_persistent":True}
+
+def internet_menu(chat):
+    markup={"keyboard":[
+        [{"text":"🛒 فروش بسته‌های اینترنتی"},{"text":"📥 دریافت کانفیگ رایگان"}],
+        [{"text":"🛰 دریافت پروکسی رایگان"},{"text":"👤 حساب کاربری من"}],
+        [{"text":"💰 کیف پول"},{"text":"📦 خریدهای من"}],
+        [{"text":"📡 اشتراک‌های فعال"},{"text":"🔄 تعویض کانفیگ"}],
+        [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}],
+        [{"text":"🔙 بازگشت به منوی اصلی"}]
+    ],"resize_keyboard":True,"is_persistent":True}
+    send(chat,"🌐 بخش اینترنت\nفروش بسته‌ها، دریافت کانفیگ و پروکسی و مدیریت اشتراک‌ها:",markup)
 
 def profile_for(user):
     tid = str(user["id"])
@@ -530,7 +919,7 @@ def wallet_page(chat,user):
     for x in tx:
         lines.append(f"• {int(x.get('amount') or 0):+,} توکن | {x.get('description') or 'تراکنش'} | {fmt_date(x.get('created_at'))}")
     markup={"inline_keyboard":[[{"text":"➕ شارژ کیف پول","callback_data":"wallet:topup"}],[{"text":"📜 گردش حساب","callback_data":"wallet:history"}]]}
-    send(chat,"\\n".join(lines),markup)
+    send(chat,"\n".join(lines),markup)
 
 def wallet_topup_start(chat):
     USER_STATE.setdefault(str(chat),{})["wallet_topup_step"]="amount"
@@ -543,7 +932,7 @@ def wallet_history(chat,user):
     lines=["📜 گردش کیف پول"]
     for x in tx:
         lines.append(f"{int(x.get('amount') or 0):+,} توکن | {x.get('description') or 'تراکنش'} | {fmt_date(x.get('created_at'))}")
-    send(chat,"\\n".join(lines),menu())
+    send(chat,"\n".join(lines),menu())
 
 def config_change_start(chat,user):
     subs=db("subscriptions",params={"telegram_id":f"eq.{user['id']}","status":"eq.active","select":"id,service_type","order":"created_at.desc","limit":"20"})
@@ -552,7 +941,7 @@ def config_change_start(chat,user):
     save_user_state()
     lines=["🔄 اشتراک‌های فعال شما:"]+[f"#{x['id']} | {x.get('service_type')}" for x in subs]
     lines.append("شماره اشتراک و دلیل تعویض را به این شکل بفرست: شماره | دلیل")
-    send(chat,"\\n".join(lines))
+    send(chat,"\n".join(lines))
 
 def ensure_config_packages():
     """Create the four standard VPN packages if missing; safe to run repeatedly."""
@@ -618,6 +1007,145 @@ def shop(chat):
         markup={"inline_keyboard":[[{"text":"➖","callback_data":f"qty:{p['id']}:dec"},{"text":f"👤 {quantity} کاربر","callback_data":f"qty:{p['id']}:{quantity}"},{"text":"➕","callback_data":f"qty:{p['id']}:inc"}],[{"text":f"🛍 ثبت سفارش | {total_price} توکن","callback_data":f"buy:{p['id']}:{quantity}"}]]}
         send(chat,text,markup)
 
+
+def digital_market(chat, category=None):
+    if not db_ready():
+        send(chat, "🛍 بازار اکانت‌ها پس از اجرای migration بازار در Supabase فعال می‌شود.", menu()); return
+    categories = {
+        "ai": "🤖 هوش مصنوعی", "design": "🎨 طراحی و گرافیک",
+        "video": "🎬 تدوین و ویدئو", "education": "📚 آموزش",
+        "gaming": "🎮 بازی", "software": "💻 نرم‌افزار", "other": "📦 سایر"
+    }
+    if category not in categories:
+        markup={"inline_keyboard":[
+            [{"text":label,"callback_data":f"market:cat:{key}"}]
+            for key,label in categories.items()
+        ]}
+        markup["inline_keyboard"].append([{"text":"➕ درخواست ثبت محصول","callback_data":"market:sell"}])
+        send(chat,"🛍 بازار اکانت‌ها و اشتراک‌های دیجیتال\n━━━━━━━━━━━━━━\nدسته‌بندی موردنظرت را انتخاب کن. آگهی‌های فروش پس از تأیید مدیریت نمایش داده می‌شوند.",markup)
+        return
+    rows=db("digital_market_listings",params={"category":f"eq.{category}","status":"eq.active","select":"id,title,description,price_tokens,duration_label","order":"created_at.desc","limit":"20"})
+    if not rows:
+        send(chat,f"{categories[category]}\n\nفعلاً محصول تأییدشده‌ای در این دسته وجود ندارد.",{"inline_keyboard":[[{"text":"⬅️ بازگشت به بازار","callback_data":"market:home"}]]}); return
+    for row in rows:
+        body=f"🛍 {row['title']}\nقیمت: {int(row['price_tokens']):,} توکن\nاعتبار: {row.get('duration_label') or 'طبق توضیحات'}\n\n{(row.get('description') or '')[:700]}"
+        send(chat,body,{"inline_keyboard":[[{"text":"🛒 درخواست خرید","callback_data":f"market:buy:{row['id']}"}]]})
+
+
+
+def auction_close_expired():
+    if not db_ready(): return
+    now=datetime.now(timezone.utc).isoformat()
+    rows=db("auctions","PATCH",{"status":"eq.active","ends_at":"lte."+now},{"status":"ended","updated_at":now},"return=representation")
+    for a in rows or []:
+        bids=db("auction_bids",params={"auction_id":f"eq.{a['id']}","select":"bidder_telegram_id,bid_amount","order":"bid_amount.desc,created_at.asc","limit":"1"})
+        if bids:
+            winner=bids[0]
+            send(winner["bidder_telegram_id"],f"🏆 مزایده «{a['title']}» تمام شد. پیشنهاد برنده شما {int(winner['bid_amount']):,} توکن است. برای پرداخت و تحویل با فروشنده هماهنگ کن.")
+            send(a["seller_telegram_id"],f"🔔 مزایده «{a['title']}» تمام شد. برنده {winner['bidder_telegram_id']} با پیشنهاد {int(winner['bid_amount']):,} توکن است. تسویه خارج از ربات انجام می‌شود.")
+        else: send(a["seller_telegram_id"],f"⌛ مزایده «{a['title']}» بدون پیشنهاد تمام شد.")
+
+def auction_create_start(chat,user):
+    if not is_primary_admin(chat) or not is_admin(chat): send(chat,"⛔ فقط مدیر اصلی اجازه ایجاد مزایده دارد."); return
+    if not db_ready(): send(chat,"⛔ اتصال Supabase فعال نیست."); return
+    profile_for(user)
+    st=USER_STATE.setdefault(str(chat),{})
+    for k in list(st):
+        if k.startswith("auction_create_"): st.pop(k,None)
+    st["auction_create_step"]="title"; save_user_state()
+    send(chat,"🆕 عنوان کالا را بفرست (۳ تا ۱۲۰ نویسه). لغو: /cancel")
+
+def auction_create_finish(chat,photo_id=None):
+    from datetime import timedelta
+    st=USER_STATE.setdefault(str(chat),{}); now=datetime.now(timezone.utc)
+    payload={"seller_telegram_id":str(chat),"title":st["auction_create_title"],"description":st.get("auction_create_description",""),
+      "start_price":int(st["auction_create_start_price"]),"current_price":int(st["auction_create_start_price"]),
+      "min_increment":int(st["auction_create_increment"]),"starts_at":now.isoformat(),
+      "ends_at":(now+timedelta(hours=int(st["auction_create_hours"]))).isoformat(),"status":"active"}
+    if photo_id: payload["photo_file_id"]=photo_id
+    rows=db("auctions","POST",payload=payload,prefer="return=representation")
+    for k in list(st):
+        if k.startswith("auction_create_"): st.pop(k,None)
+    save_user_state()
+    if rows:
+        a=rows[0]; send(chat,f"✅ مزایده #{a['id']} ایجاد شد و اکنون فعال است.\n{a['title']} | قیمت پایه: {int(a['start_price']):,} توکن | پایان: {fmt_date(a['ends_at'])}",{"inline_keyboard":[[{"text":"دیدن مزایده‌ها","callback_data":"auction:home"},{"text":"مدیریت","callback_data":"admin:auctions"}]]})
+    else: send(chat,"⚠️ ذخیره مزایده انجام نشد. migration را بررسی کن.")
+
+def auction_admin_page(chat):
+    if not is_primary_admin(chat): send(chat,"⛔ فقط مدیر اصلی."); return
+    auction_close_expired()
+    rows=db("auctions",params={"status":"in.(active,ended,cancelled)","select":"id,title,current_price,ends_at,status","order":"created_at.desc","limit":"20"})
+    kb=[[{"text":"➕ ایجاد مزایده","callback_data":"admin:auction:create"}]]
+    lines=["🛠 مدیریت مزایده‌ها","━━━━━━━━━━━━━━"]
+    for a in rows:
+        lines.append(f"#{a['id']} {a['title']} | {a['status']} | {int(a['current_price']):,} توکن")
+        if a["status"]=="active":
+            kb.append([{"text":f"⏹ پایان #{a['id']}","callback_data":f"admin:auction:end:{a['id']}"},
+                       {"text":f"❌ لغو #{a['id']}","callback_data":f"admin:auction:cancel:{a['id']}"}])
+    if not rows: lines.append("هنوز مزایده‌ای ثبت نشده است.")
+    send(chat,"\n".join(lines),{"inline_keyboard":kb})
+
+def auction_list(chat):
+    auction_close_expired()
+    rows=db("auctions",params={"status":"eq.active","ends_at":"gt."+datetime.now(timezone.utc).isoformat(),"select":"id,title,description,photo_file_id,current_price,start_price,min_increment,ends_at","order":"ends_at.asc","limit":"20"})
+    if not rows:
+        send(chat,"🔨 فعلاً مزایده فعالی وجود ندارد.",{"inline_keyboard":[[{"text":"🔄 تازه‌سازی","callback_data":"auction:home"}]]}); return
+    for a in rows:
+        markup={"inline_keyboard":[
+          [{"text":"📈 نمودار زنده قیمت","callback_data":f"auction:chart:{a['id']}"},{"text":"👀 دنبال‌کردن","callback_data":f"auction:watch:{a['id']}"}],
+          [{"text":"💬 ثبت پیشنهاد","callback_data":f"auction:bid:{a['id']}"}]]}
+        caption=f"🔨 {a['title']}\nقیمت شروع: {int(a['start_price']):,} توکن\nبالاترین پیشنهاد: {int(a['current_price']):,} توکن\nحداقل افزایش: {int(a['min_increment']):,} توکن\nپایان: {fmt_date(a['ends_at'])}\n\n{(a.get('description') or '')[:500]}"
+        if a.get("photo_file_id"): send_photo(chat,a["photo_file_id"],caption,markup)
+        else: send(chat,caption,markup)
+
+def auction_chart_url(auction_id):
+    auction=db("auctions",params={"id":f"eq.{auction_id}","select":"id,title,start_price,current_price,min_increment,ends_at,status","limit":"1"})
+    if not auction: return None
+    bids=db("auction_bids",params={"auction_id":f"eq.{auction_id}","select":"bid_amount,created_at","order":"created_at.asc","limit":"60"})
+    labels=[]; values=[]
+    for b in bids:
+        try: labels.append(datetime.fromisoformat(b["created_at"].replace("Z","+00:00")).astimezone(timezone.utc).strftime("%H:%M:%S"))
+        except Exception: labels.append(str(len(labels)+1))
+        values.append(int(b["bid_amount"]))
+    if not values:
+        labels=["شروع"]; values=[int(auction[0]["start_price"])]
+    config={"type":"line","data":{"labels":labels,"datasets":[{"label":"قیمت پیشنهاد (توکن)","data":values,"borderColor":"#22c55e","backgroundColor":"rgba(34,197,94,0.15)","fill":True,"tension":0.28,"pointRadius":3}]},"options":{"plugins":{"title":{"display":True,"text":str(auction[0]["title"])[:70]},"legend":{"display":True}},"scales":{"x":{"title":{"display":True,"text":"زمان ثبت پیشنهاد"}},"y":{"beginAtZero":False,"title":{"display":True,"text":"توکن"}}}}}
+    return "https://quickchart.io/chart?"+urllib.parse.urlencode({"width":900,"height":440,"format":"png","backgroundColor":"white","c":json.dumps(config,separators=(",",":"),ensure_ascii=False)})
+
+def auction_show_chart(chat, auction_id, notify=False):
+    a=db("auctions",params={"id":f"eq.{auction_id}","select":"id,title,current_price,ends_at,status","limit":"1"})
+    if not a:
+        if not notify: send(chat,"⛔ مزایده پیدا نشد.")
+        return
+    chart=auction_chart_url(auction_id)
+    if not chart:
+        if not notify: send(chat,"⛔ ساخت نمودار ممکن نشد.")
+        return
+    caption=f"📈 نمودار تغییرات قیمت\n{a[0]['title']}\nبالاترین پیشنهاد: {int(a[0]['current_price']):,} توکن\nپایان: {fmt_date(a[0]['ends_at'])}"
+    try: send_photo(chat,chart,caption,{"inline_keyboard":[[{"text":"🔄 به‌روزرسانی نمودار","callback_data":f"auction:chart:{auction_id}"},{"text":"💬 پیشنهاد قیمت","callback_data":f"auction:bid:{auction_id}"}]]})
+    except Exception as exc:
+        print(f"Auction chart delivery failed: {type(exc).__name__}: {exc}",flush=True)
+        if not notify: send(chat,"⚠️ ارسال نمودار انجام نشد. کمی بعد دوباره تلاش کن.")
+
+def auction_watch(chat, auction_id):
+    db("auction_watchers","POST",payload={"auction_id":int(auction_id),"telegram_id":str(chat)},prefer="resolution=merge-duplicates,return=minimal")
+    send(chat,"👀 این مزایده را دنبال می‌کنی. با ثبت هر پیشنهاد جدید، نمودار و قیمت تازه برایت ارسال می‌شود.")
+    auction_show_chart(chat,auction_id)
+
+def auction_place_bid(chat, auction_id, amount):
+    result=db_rpc("place_auction_bid",{"p_auction_id":int(auction_id),"p_bidder_telegram_id":str(chat),"p_bid_amount":int(amount)})
+    if not isinstance(result,dict) or not result.get("ok"):
+        reason=(result or {}).get("error","پیشنهاد ثبت نشد") if isinstance(result,dict) else "پیشنهاد ثبت نشد"
+        send(chat,f"⛔ {reason}"); return
+    send(chat,f"✅ پیشنهاد {int(amount):,} توکن ثبت شد. بالاترین قیمت جدید: {int(result.get('current_price',amount)):,} توکن")
+    auction_show_chart(chat,auction_id)
+    watchers=db("auction_watchers",params={"auction_id":f"eq.{auction_id}","select":"telegram_id","limit":"100"})
+    for watcher in watchers:
+        target=str(watcher["telegram_id"])
+        if target != str(chat):
+            auction_show_chart(target,auction_id,notify=True)
+
+
 def my_orders(chat, user):
     if not db_ready():
         send(chat,"📦 تاریخچه خریدها تا زمان اتصال پایگاه داده در دسترس نیست.",menu()); return
@@ -663,7 +1191,7 @@ def request_purchase(chat,user,product_id,quantity=1):
         error=result.get("error","unknown") if isinstance(result,dict) else "unknown"
         if error=="insufficient_balance":
             markup={"inline_keyboard":[[{"text":"➕ شارژ کیف پول","callback_data":"wallet:topup"}]]}
-            send(chat,f"💳 موجودی کیف پول کافی نیست.\\nموجودی فعلی: {int(result.get('balance',0)):,} توکن\\nمبلغ موردنیاز: {int(result.get('required',0)):,} توکن\\n\\nبرای تکمیل خرید، ابتدا کیف پولت را شارژ کن.",markup)
+            send(chat,f"💳 موجودی کیف پول کافی نیست.\nموجودی فعلی: {int(result.get('balance',0)):,} توکن\nمبلغ موردنیاز: {int(result.get('required',0)):,} توکن\n\nبرای تکمیل خرید، ابتدا کیف پولت را شارژ کن.",markup)
             return "insufficient_balance"
         elif error=="out_of_stock":
             send(chat,"⛔ موجودی کانفیگ این بسته برای تعداد انتخابی کافی نیست. تعداد کاربران را کمتر کن یا بعداً دوباره امتحان کن.",menu())
@@ -686,18 +1214,18 @@ def request_purchase(chat,user,product_id,quantity=1):
         config_text=item.get("config_text")
         if config_text:
             send(chat,
-                 f"🎉 خرید شما با موفقیت انجام شد!\\n"
-                 f"شماره سفارش: #{order_id}\\n"
-                 f"محصول: {item.get('product_name',product_name)}\\n"
-                 f"\\nکانفیگ اختصاصی شما:\\n{config_text}",menu())
+                 f"🎉 خرید شما با موفقیت انجام شد!\n"
+                 f"شماره سفارش: #{order_id}\n"
+                 f"محصول: {item.get('product_name',product_name)}\n"
+                 f"\nکانفیگ اختصاصی شما:\n{config_text}",menu())
         else:
             product_info=db("products",params={"id":f"eq.{product_id}","select":"*","limit":"1"})
             product=product_info[0] if product_info else {"name":product_name}
             delivery_file,delivery_title=product_delivery_file(product)
-            send(chat,f"🎉 خرید شما با موفقیت انجام شد!\\nشماره سفارش: #{order_id}\\nمحصول: {product_name}\\n\\nفایل خریداری‌شده در حال ارسال است.",menu())
+            send(chat,f"🎉 خرید شما با موفقیت انجام شد!\nشماره سفارش: #{order_id}\nمحصول: {product_name}\n\nفایل خریداری‌شده در حال ارسال است.",menu())
             send_document(chat,delivery_file,f"🎁 سفارش #{order_id} | {delivery_title}")
     log_event(user,"purchase",{"label":product_name,"quantity":len(orders),"total_tokens":total,"order_ids":[x.get("order_id") for x in orders]})
-    send(chat,f"✅ پرداخت و فعال‌سازی خودکار انجام شد.\\nتعداد کاربران: {len(orders)}\\nمبلغ کسرشده: {total:,} توکن\\nموجودی باقی‌مانده: {remaining:,} توکن",menu())
+    send(chat,f"✅ پرداخت و فعال‌سازی خودکار انجام شد.\nتعداد کاربران: {len(orders)}\nمبلغ کسرشده: {total:,} توکن\nموجودی باقی‌مانده: {remaining:,} توکن",menu())
     return "success"
 
 def admin_stats(chat):
@@ -725,7 +1253,7 @@ def admin_stats(chat):
                  f"🛒 درخواست خرید: {counts.get('purchase', 0)}",
                  f"💬 پیام‌ها/ورودها: {counts.get('message', 0)}"]
         lines += ["", "برای گزارش یک کاربر: /user شناسه_تلگرام"]
-        send(chat, "\\n".join(lines))
+        send(chat, "\n".join(lines))
     except Exception as exc:
         print(f"Stats failed: {type(exc).__name__}: {exc}", flush=True)
         send(chat, "⚠️ گزارش‌گیری انجام نشد. بررسی کن جدول activity_logs در Supabase ساخته شده باشد.")
@@ -762,7 +1290,7 @@ def admin_user_report(chat, telegram_id):
         if orders:
             lines += ["", "آخرین سفارش‌ها:"]
             for o in orders[:5]: lines.append(f"• #{o.get('id')} {o.get('product_name')} | {o.get('status')} | {fmt_date(o.get('created_at'))}")
-        send(chat, "\\n".join(lines))
+        send(chat, "\n".join(lines))
     except Exception as exc:
         print(f"User report failed: {type(exc).__name__}: {exc}", flush=True)
         send(chat, "⚠️ گزارش کاربر دریافت نشد. جدول activity_logs را در Supabase بررسی کن.")
@@ -771,7 +1299,7 @@ def admin_panel(chat):
     if not is_primary_admin(chat):
         pending=db("orders",params={"status":"eq.pending","select":"id","limit":"100"})
         markup={"inline_keyboard":[[{"text":f"🛒 بررسی سفارش‌ها ({len(pending)})","callback_data":"admin:orders"}]]}
-        send(chat,"🟢 پنل مدیر معمولی\\n━━━━━━━━━━━━━━\\nدسترسی شما محدود به مشاهده و بررسی سفارش‌های خرید است.",markup)
+        send(chat,"🟢 پنل مدیر معمولی\n━━━━━━━━━━━━━━\nدسترسی شما محدود به مشاهده و بررسی سفارش‌های خرید است.",markup)
         return
     pending=db("orders",params={"status":"eq.pending","select":"id","limit":"100"})
     products=db("products",params={"select":"id","limit":"100"})
@@ -780,13 +1308,15 @@ def admin_panel(chat):
            f"📦 تعداد محصولات ثبت‌شده: {len(products)}",
            "", "از دکمه‌های زیر برای مدیریت ربات استفاده کن."]
     markup={"inline_keyboard":[
-        [{"text":f"🛒 درخواست‌های خرید ({len(pending)})","callback_data":"admin:orders"}],
-        [{"text":"👥 مدیریت کاربران","callback_data":"admin:users"}],
-        [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"}],
-        [{"text":"📊 آمار ربات","callback_data":"admin:stats"}],
-        [{"text":"📦 مدیریت کانفیگ‌ها و موجودی","callback_data":"admin:stock"}]
+        [{"text":f"🛒 درخواست‌های خرید ({len(pending)})","callback_data":"admin:orders"},{"text":"👥 مدیریت کاربران","callback_data":"admin:users"}],
+        [{"text":"📦 کانفیگ‌ها و موجودی","callback_data":"admin:stock"},{"text":"🔨 مزایده‌ها","callback_data":"admin:auctions"}],
+        [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"},{"text":"📊 آمار ربات","callback_data":"admin:stats"}],
+        [{"text":"💰 درخواست‌های شارژ کیف پول","callback_data":"admin:topups"}],
+        [{"text":"🛍 مدیریت بازار اکانت‌ها","callback_data":"admin:market"}],
+        [{"text":"🎯 مدیریت شرط‌بندی و امتیازها","callback_data":"admin:chance"}],
+        [{"text":"🧩 راهنمای مدیریت همه بخش‌ها","callback_data":"admin:guide"}]
     ]}
-    send(chat,"\\n".join(lines),markup)
+    send(chat,"\n".join(lines),markup)
 
 def admin_users_page(chat):
     rows=db("profiles",params={"select":"telegram_id,first_name,last_name,username,created_at","order":"created_at.desc","limit":"15"})
@@ -798,7 +1328,7 @@ def admin_users_page(chat):
         name=" ".join(x for x in [p.get("first_name"),p.get("last_name")] if x) or "بدون نام"
         keyboard.append([{"text":f"{name[:22]} | {tid}","callback_data":f"admin:user:{tid}"}])
     keyboard.append([{"text":"⬅️ بازگشت به پنل","callback_data":"admin:home"}])
-    send(chat,"👥 کاربران ربات\\nبرای دیدن وضعیت و مدیریت دسترسی، یک کاربر را انتخاب کن:",{"inline_keyboard":keyboard})
+    send(chat,"👥 کاربران ربات\nبرای دیدن وضعیت و مدیریت دسترسی، یک کاربر را انتخاب کن:",{"inline_keyboard":keyboard})
 
 def admin_user_card(chat, tid):
     rows=db("profiles",params={"telegram_id":f"eq.{tid}","select":"telegram_id,first_name,last_name,username,created_at","limit":"1"})
@@ -810,14 +1340,14 @@ def admin_user_card(chat, tid):
     name=" ".join(x for x in [p.get("first_name"),p.get("last_name")] if x) or "بدون نام"
     status="⛔ مسدود" if blocked else "✅ دسترسی فعال"
     action={"text":"🔓 وصل‌کردن دسترسی","callback_data":f"admin:unblock:{tid}"} if blocked else {"text":"⛔ قطع دسترسی","callback_data":f"admin:block:{tid}"}
-    send(chat,f"👤 اطلاعات کاربر\\nنام: {name}\\nشناسه: {tid}\\nنام کاربری: @{p.get('username') or 'ندارد'}\\nوضعیت: {status}\\nتاریخ عضویت: {fmt_date(p.get('created_at'))}",{"inline_keyboard":[[action],[{"text":"📋 گزارش فعالیت","callback_data":f"admin:report:{tid}"}],[{"text":"⬅️ فهرست کاربران","callback_data":"admin:users"}]]})
+    send(chat,f"👤 اطلاعات کاربر\nنام: {name}\nشناسه: {tid}\nنام کاربری: @{p.get('username') or 'ندارد'}\nوضعیت: {status}\nتاریخ عضویت: {fmt_date(p.get('created_at'))}",{"inline_keyboard":[[action],[{"text":"📋 گزارش فعالیت","callback_data":f"admin:report:{tid}"}],[{"text":"⬅️ فهرست کاربران","callback_data":"admin:users"}]]})
 
 def admin_orders_page(chat):
     rows=db("orders",params={"status":"eq.pending","select":"id,telegram_id,product_name,price,created_at","order":"created_at.asc","limit":"30"})
     if not rows:
         send(chat,"✅ هیچ درخواست خرید در انتظار بررسی نیست.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]}); return
     for o in rows:
-        text=f"🛒 درخواست خرید #{o['id']}\\nکاربر: {o['telegram_id']}\\nمحصول: {o.get('product_name') or 'نامشخص'}\\nمبلغ: {o.get('price',0)}\\nتاریخ: {fmt_date(o.get('created_at'))}"
+        text=f"🛒 درخواست خرید #{o['id']}\nکاربر: {o['telegram_id']}\nمحصول: {o.get('product_name') or 'نامشخص'}\nمبلغ: {o.get('price',0)}\nتاریخ: {fmt_date(o.get('created_at'))}"
         markup={"inline_keyboard":[
             [{"text":"✅ تأیید و ارسال محصول","callback_data":f"admin:approve:{o['id']}"},{"text":"❌ رد درخواست","callback_data":f"admin:reject:{o['id']}"}],
             [{"text":"👤 مشاهده کاربر","callback_data":f"admin:user:{o['telegram_id']}"}]
@@ -919,7 +1449,7 @@ def admin_config_delete(chat, kind, item_id):
 def admin_settings_page(chat):
     rows=db("bot_settings",params={"key":"eq.support_username","select":"value","limit":"1"})
     support=rows[0].get("value") if rows else "@tootayana"
-    send(chat,f"⚙️ تنظیمات ربات\\n━━━━━━━━━━━━━━\\nپشتیبانی فعلی: {support}\\n\\nبرای تغییر آیدی پشتیبانی، دستور زیر را بفرست:\\n/setsupport @username\\n\\nبرای مدیریت محصولات و موجودی:\\n/addproduct و /addstock\\nمشاهده موجودی تفکیکی: /stock\\n\\nبرای مشاهده آمار: /stats",{"inline_keyboard":[[{"text":"📦 موجودی بسته‌ها","callback_data":"admin:stock"}],[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+    send(chat,f"⚙️ تنظیمات ربات\n━━━━━━━━━━━━━━\nپشتیبانی فعلی: {support}\n\nبرای تغییر آیدی پشتیبانی، دستور زیر را بفرست:\n/setsupport @username\n\nبرای مدیریت محصولات و موجودی:\n/addproduct و /addstock\nمشاهده موجودی تفکیکی: /stock\n\nبرای مشاهده آمار: /stats",{"inline_keyboard":[[{"text":"📦 موجودی بسته‌ها","callback_data":"admin:stock"}],[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
 
 def is_user_blocked(tid):
     if not db_ready() or str(tid)==ADMIN_ID:
@@ -1135,10 +1665,17 @@ def handle_message(message):
     if admin_login_message(chat,text,message.get("message_id")): return
     if admin_registration_message(chat,text,message.get("message_id")): return
     if not is_primary_admin(chat) and not is_admin(chat) and not customer_authenticated(chat):
-        if text == "🔐 ورود مدیران":
+        if text in ("🔐 ورود مدیران","🛡 ورود مدیر"):
             begin_admin_login(chat); return
+        if text in ("🔐 ورود / ثبت‌نام مشتری","🔐 ورود یا ثبت‌نام"):
+            begin_customer_access(chat); return
         begin_customer_access(chat); return
     if not text:
+        if message.get("photo") and state.get("auction_create_step")=="photo":
+            if not is_primary_admin(chat): send(chat,"⛔ فقط مدیر اصلی."); return
+            try: auction_create_finish(chat,message["photo"][-1].get("file_id"))
+            except Exception as exc: print(f"Auction creation failed: {exc}",flush=True); send(chat,"⚠️ ساخت مزایده ناموفق بود. migration دیتابیس را اجرا کن.")
+            return
         if message.get("photo") and state.get("wallet_topup_step")=="receipt":
             amount=int(state.get("wallet_topup_amount") or 0)
             photo_id=message["photo"][-1].get("file_id")
@@ -1151,6 +1688,54 @@ def handle_message(message):
                 send_photo(ADMIN_ID,photo_id,f"💰 شارژ #{topup_id} | کاربر {user['id']} | واریزی {amount:,} تومان | {amount//1000:,} توکن",markup)
             return
         return
+    if football_submit_bet(chat,text): return
+    if chance_group_submit_stake(chat,text): return
+    if chance_submit_bet(chat,text): return
+    if state.get("chance_admin_step"):
+        if not is_primary_admin(chat):
+            state.pop("chance_admin_step",None); save_user_state(); send(chat,"⛔ فقط مدیر اصلی مجاز است."); return
+        step=state.get("chance_admin_step")
+        if text=="/cancel":
+            state.pop("chance_admin_step",None); save_user_state(); send(chat,"عملیات لغو شد."); return
+        try:
+            if step=="entry":
+                value=int(text.replace(",","").replace("٬","").strip())
+                if not 1<=value<=1000: raise ValueError("range")
+                db("chance_admin_settings","PATCH",{"id":"eq.1"},{"group_entry_points":value,"updated_at":datetime.now(timezone.utc).isoformat()},"return=minimal")
+                state.pop("chance_admin_step",None); save_user_state()
+                send(chat,f"✅ مبلغ ورود مسابقات گروهی روی {value:,} امتیاز تنظیم شد.")
+                chance_admin_panel(chat); return
+            if step=="player_delta":
+                tid=str(state.get("chance_admin_target") or "")
+                delta=int(text.replace(",","").replace("٬","").strip())
+                if not tid.isdigit() or delta==0 or abs(delta)>1000000: raise ValueError("range")
+                result=db_rpc("chance_admin_adjust_points",{"p_telegram_id":tid,"p_delta":delta,"p_admin_telegram_id":str(chat),"p_reason":"تغییر امتیاز از پنل مدیریت"})
+                if not result.get("ok"): send(chat,"⛔ "+str(result.get("error","تغییر امتیاز انجام نشد"))); return
+                state.pop("chance_admin_step",None); state.pop("chance_admin_target",None); save_user_state()
+                points=int(result.get("points") or 0)
+                send(chat,f"✅ موجودی بازیکن {tid} به‌روزرسانی شد.\nتغییر: {delta:+,}\nموجودی جدید: {points:,} امتیاز")
+                try: send(tid,f"ℹ️ امتیاز بازی شما توسط مدیر تغییر کرد. موجودی جدید: {points:,}")
+                except Exception: pass
+                chance_admin_player_history(chat,tid); return
+            if step=="player":
+                parts=text.split("|",1)
+                if len(parts)!=2 or not parts[0].strip(): raise ValueError("format")
+                tid=parts[0].strip(); delta=int(parts[1].replace(",","").replace("٬","").strip())
+                if delta==0:
+                    current=db("chance_game_wallets",params={"telegram_id":f"eq.{tid}","select":"points","limit":"1"})
+                    balance=int(current[0].get("points") or 0) if current else 0
+                    state.pop("chance_admin_step",None); save_user_state()
+                    send(chat,f"👤 بازیکن {tid}\nموجودی امتیاز بازی: {balance:,}")
+                    chance_admin_panel(chat); return
+                result=db_rpc("chance_admin_adjust_points",{"p_telegram_id":tid,"p_delta":delta,"p_admin_telegram_id":str(chat),"p_reason":"تغییر امتیاز از پنل مدیریت"})
+                if not result.get("ok"): send(chat,"⛔ "+str(result.get("error","تغییر امتیاز انجام نشد"))); return
+                state.pop("chance_admin_step",None); save_user_state()
+                send(chat,f"✅ امتیاز بازیکن {tid} تغییر کرد.\nموجودی جدید: {int(result.get('points') or 0):,} امتیاز")
+                try: send(tid,f"ℹ️ امتیاز بازی شما توسط مدیریت تغییر کرد. موجودی جدید: {int(result.get('points') or 0):,}")
+                except Exception: pass
+                chance_admin_panel(chat); return
+        except Exception:
+            send(chat,"⛔ ورودی نامعتبر است. عدد معتبر وارد کن یا /cancel بزن."); return
     if state.get("admin_usage_step")=="used_gb":
         if text=="/cancel":
             state.pop("admin_usage_step",None); state.pop("admin_usage_id",None); save_user_state()
@@ -1215,6 +1800,52 @@ def handle_message(message):
                 admin_config_package_page(chat,volume)
             else: send(chat,"⛔ موردی برای ویرایش پیدا نشد.")
             return
+    if state.get("auction_create_step"):
+        step=state["auction_create_step"]
+        if text=="/cancel":
+            for k in list(state):
+                if k.startswith("auction_create_"): state.pop(k,None)
+            save_user_state(); send(chat,"ایجاد مزایده لغو شد."); return
+        if not is_primary_admin(chat):
+            for k in list(state):
+                if k.startswith("auction_create_"): state.pop(k,None)
+            save_user_state(); send(chat,"⛔ فقط مدیر اصلی مجاز است."); return
+        if step=="title":
+            if not 3<=len(text)<=120: send(chat,"عنوان باید ۳ تا ۱۲۰ نویسه باشد."); return
+            state["auction_create_title"]=text; state["auction_create_step"]="description"
+            send(chat,"توضیحات کالا را بفرست یا /skip."); save_user_state(); return
+        if step=="description":
+            if text!="/skip" and len(text)>1000: send(chat,"توضیحات حداکثر ۱۰۰۰ نویسه."); return
+            state["auction_create_description"]="" if text=="/skip" else text
+            state["auction_create_step"]="start_price"; send(chat,"قیمت پایه را به توکن وارد کن:"); save_user_state(); return
+        if step=="start_price":
+            v=text.replace(",","").replace("٬","").strip()
+            if not v.isdigit() or int(v)<=0: send(chat,"قیمت پایه باید عدد صحیح مثبت باشد."); return
+            state["auction_create_start_price"]=int(v); state["auction_create_step"]="increment"
+            send(chat,"حداقل افزایش هر پیشنهاد را وارد کن:"); save_user_state(); return
+        if step=="increment":
+            v=text.replace(",","").replace("٬","").strip()
+            if not v.isdigit() or int(v)<=0: send(chat,"حداقل افزایش باید عدد مثبت باشد."); return
+            state["auction_create_increment"]=int(v); state["auction_create_step"]="hours"
+            send(chat,"مدت مزایده به ساعت (۱ تا ۷۲۰):"); save_user_state(); return
+        if step=="hours":
+            if not text.isdigit() or not 1<=int(text)<=720: send(chat,"مدت باید ۱ تا ۷۲۰ ساعت باشد."); return
+            state["auction_create_hours"]=int(text); state["auction_create_step"]="photo"
+            send(chat,"عکس کالا را بفرست یا /skip. لغو: /cancel"); save_user_state(); return
+        if step=="photo" and text=="/skip":
+            try: auction_create_finish(chat)
+            except Exception as exc: print(f"Auction creation failed: {exc}",flush=True); send(chat,"⚠️ ساخت مزایده ناموفق بود. migration دیتابیس را اجرا کن.")
+            return
+        if step=="photo": send(chat,"عکس را بفرست یا /skip را وارد کن."); return
+    if state.get("auction_bid_step")=="amount":
+        if text=="/cancel":
+            state.pop("auction_bid_step",None); state.pop("auction_bid_id",None); save_user_state()
+            send(chat,"ثبت پیشنهاد لغو شد."); return
+        if not text.replace(",","").isdigit() or int(text.replace(",",""))<=0:
+            send(chat,"مبلغ پیشنهاد باید عدد صحیح مثبت باشد. برای لغو /cancel را بفرست."); return
+        aid=int(state.get("auction_bid_id") or 0); amount=int(text.replace(",",""))
+        state.pop("auction_bid_step",None); state.pop("auction_bid_id",None); save_user_state()
+        auction_place_bid(chat,aid,amount); return
     if state.get("wallet_topup_step")=="amount":
         value=text.replace(",","").replace("٬","").strip()
         if not value.isdigit() or not 10000<=int(value)<=50000000 or int(value)%1000:
@@ -1225,7 +1856,7 @@ def handle_message(message):
             state.pop("wallet_topup_step",None); save_user_state()
             send(chat,"شماره کارت هنوز توسط مدیریت ثبت نشده است. با پشتیبانی تماس بگیر.",menu()); return
         state["wallet_topup_amount"]=amount; state["wallet_topup_step"]="receipt"; save_user_state()
-        send(chat,f"مبلغ واریز: {amount:,} تومان\\nاعتبار دریافتی: {amount//1000:,} توکن\\nشماره کارت: {card[0]['value']}\\nپس از واریز، تصویر رسید را ارسال کن.")
+        send(chat,f"مبلغ واریز: {amount:,} تومان\nاعتبار دریافتی: {amount//1000:,} توکن\nشماره کارت: {card[0]['value']}\nپس از واریز، تصویر رسید را ارسال کن.")
         return
     if state.get("config_change_step")=="reason":
         parts=text.split("|",1)
@@ -1238,14 +1869,17 @@ def handle_message(message):
             req=db("config_change_requests","POST",payload={"telegram_id":str(user["id"]),"subscription_id":sid,"reason":parts[1].strip(),"status":"pending"},prefer="return=representation")
             rid=req[0]["id"]
             send(chat,f"✅ درخواست تعویض کانفیگ #{rid} ثبت شد.",menu())
-            if ADMIN_ID: send(ADMIN_ID,f"🔄 درخواست تعویض کانفیگ #{rid} از کاربر {user['id']} برای اشتراک #{sid}\\nدلیل: {parts[1].strip()}")
+            if ADMIN_ID: send(ADMIN_ID,f"🔄 درخواست تعویض کانفیگ #{rid} از کاربر {user['id']} برای اشتراک #{sid}\nدلیل: {parts[1].strip()}")
         state.pop("config_change_step",None); save_user_state(); return
     if admin_login_message(chat, text, message.get("message_id")):
         return
     if admin_registration_message(chat, text, message.get("message_id")):
         return
-    if text == "🔐 ورود مدیران":
+    if text in ("🔐 ورود مدیران","🛡 ورود مدیر"):
         begin_admin_login(chat)
+        return
+    if text in ("🔐 ورود / ثبت‌نام مشتری","🔐 ورود یا ثبت‌نام"):
+        begin_customer_access(chat)
         return
     if is_user_blocked(user.get("id")):
         send(chat,"⛔ دسترسی شما به ربات توسط مدیریت غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیر.")
@@ -1257,15 +1891,20 @@ def handle_message(message):
         admin_command(chat,text); return
     # Create or refresh a profile only when the database is configured.
     if db_ready(): profile_for(user)
-    known_actions = {"👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
+    known_actions = {"🌐 بخش اینترنت","🎯 شرط‌بندی","🏷 مناقصه‌ها","🔙 بازگشت به منوی اصلی","🛒 فروش بسته‌های اینترنتی","👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","🎲 بازار شانس","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
     log_event(user, "message", {"label": text if text in known_actions else "پیام متنی"})
     normalized=text.lower()
-    if normalized in ("📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
-    elif normalized in ("🛰 پروکسی تلگرام","/proxies","/proxy"): proxy_menu(chat)
+    if normalized in ("🌐 بخش اینترنت",): internet_menu(chat)
+    elif normalized in ("🔙 بازگشت به منوی اصلی",): send(chat,"منوی اصلی:",menu())
+    elif normalized in ("📥 دریافت کانفیگ رایگان","📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
+    elif normalized in ("🛰 دریافت پروکسی رایگان","🛰 پروکسی تلگرام","/proxies","/proxy"): proxy_menu(chat)
     elif normalized in ("👤 حساب کاربری من","/me","/account"): account(chat,user)
     elif normalized in ("💰 کیف پول","/wallet"): wallet_page(chat,user)
     elif normalized in ("🔄 تعویض کانفیگ","/changeconfig"): config_change_start(chat,user)
-    elif normalized in ("🛒 فروشگاه","/shop"): shop(chat)
+    elif normalized in ("🛒 فروش بسته‌های اینترنتی","🛒 فروشگاه","/shop"): shop(chat)
+    elif normalized in ("🛍 بازار اکانت‌ها","/market"): digital_market(chat)
+    elif normalized in ("🏷 مناقصه‌ها","🔨 مزایده‌ها","/auctions"): auction_list(chat)
+    elif normalized in ("🎯 شرط‌بندی","🎲 بازار شانس","/chance"): chance_home(chat,user)
     elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
     elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
     elif normalized in ("📊 حجم و زمان باقی‌مانده","/usage"): subscriptions(chat,user)
@@ -1324,6 +1963,83 @@ def handle_callback(query):
             answer_callback(query["id"], "ابتدا وارد حساب مشتری شو")
             begin_customer_access(chat)
             return
+        if data == "football:home":
+            football_home(chat,user); answer_callback(query["id"],"مسابقات فوتبال"); return
+        if data == "football:mine":
+            football_my_predictions(chat); answer_callback(query["id"],"پیش‌بینی‌های تو"); return
+        if data.startswith("football:match:"):
+            fixture_id=int(data.rsplit(":",1)[1]); football_match_page(chat,fixture_id)
+            answer_callback(query["id"],"جزئیات مسابقه"); return
+        if data.startswith("football:pick:"):
+            parts=data.split(":")
+            fixture_id=int(parts[2]); pick=parts[3]
+            if pick not in ("1","X","2"): answer_callback(query["id"],"انتخاب نامعتبر"); return
+            row=db("football_matches",params={"fixture_id":f"eq.{fixture_id}","select":"home_name,away_name,status_short","limit":"1"})
+            if not row or row[0].get("status_short")!="NS":
+                answer_callback(query["id"],"مهلت پیش‌بینی این مسابقه تمام شده است"); return
+            state=USER_STATE.setdefault(str(chat),{})
+            state["football_bet_step"]="stake"; state["football_fixture_id"]=fixture_id; state["football_pick"]=pick; save_user_state()
+            send(chat,f"⚽ انتخاب تو: {FOOTBALL_PICKS[pick]}\nمقدار امتیاز فوتبال را وارد کن. موجودی این کیف پول از کیف پول اینترنت جداست. برای لغو /cancel را بفرست.")
+            answer_callback(query["id"],"انتخاب ثبت شد"); return
+        if data == "chance:group":
+            chance_group_menu(chat); answer_callback(query["id"],"ظرفیت مسابقه را انتخاب کن"); return
+        if data.startswith("chance:group:cap:"):
+            capacity=int(data.rsplit(":",1)[1])
+            if capacity not in (2,4,10,20,50,100): answer_callback(query["id"],"ظرفیت نامعتبر"); return
+            state=USER_STATE.setdefault(str(chat),{}); state["chance_group_step"]="stake"; state["chance_group_capacity"]=capacity; save_user_state()
+            send(chat,f"🎟 مسابقه {capacity} نفره با ورودی تنظیم‌شده توسط مدیر ثبت می‌شود.")
+            answer_callback(query["id"],"در حال ثبت درخواست")
+            chance_group_submit_stake(chat,str(int(chance_admin_settings().get("group_entry_points") or 10)))
+            return
+        if data.startswith("chance:group:room:"):
+            room_id=int(data.rsplit(":",1)[1]); chance_group_page(chat,room_id); answer_callback(query["id"],"وضعیت اتاق"); return
+        if data.startswith("chance:group:cancel:"):
+            room_id=int(data.rsplit(":",1)[1])
+            result=db_rpc("chance_group_cancel",{"p_telegram_id":str(chat),"p_room_id":room_id})
+            answer_callback(query["id"],"امتیاز برگشت داده شد" if result.get("ok") else result.get("error","لغو انجام نشد"))
+            chance_group_page(chat,room_id) if result.get("ok") else None
+            return
+        if data.startswith("chance:group:predict:"):
+            parts=data.split(":"); room_id=int(parts[3]); bucket=int(parts[4])
+            result=db_rpc("chance_group_predict",{"p_telegram_id":str(chat),"p_room_id":room_id,"p_bucket":bucket})
+            answer_callback(query["id"],"پیش‌بینی ثبت شد" if result.get("ok") else result.get("error","ثبت نشد"))
+            chance_group_page(chat,room_id); return
+        if data == "chance:home":
+            chance_home(chat,user); answer_callback(query["id"],"نمودار به‌روز شد"); return
+        if data == "chance:daily":
+            result=db_rpc("chance_claim_daily",{"p_telegram_id":str(chat)})
+            if result.get("ok"): answer_callback(query["id"],"۱۰۰ امتیاز رایگان دریافت شد")
+            else: answer_callback(query["id"],"هنوز زمان دریافت روزانه نرسیده است")
+            chance_home(chat,user); return
+        if data.startswith("chance:bet:"):
+            bucket=int(data.rsplit(":",1)[1])
+            if not 0<=bucket<=4: answer_callback(query["id"],"گزینه نامعتبر"); return
+            row=chance_get_round()
+            state=USER_STATE.setdefault(str(chat),{}); state["chance_bet_step"]="amount"
+            state["chance_bet_round"]=int(row["id"]); state["chance_bet_bucket"]=bucket; save_user_state()
+            send(chat,f"🎯 پیش‌بینی تو: {CHANCE_BUCKETS[bucket]}\nمبلغ امتیاز بازی را از ۱ تا ۱۰۰۰ وارد کن. برای لغو /cancel را بفرست.")
+            answer_callback(query["id"],"محدوده پیش‌بینی انتخاب شد"); return
+        if data == "market:home":
+            digital_market(chat); answer_callback(query["id"], "بازار اکانت‌ها"); return
+        if data.startswith("market:cat:"):
+            digital_market(chat, data.split(":",2)[2]); answer_callback(query["id"], "فهرست محصولات"); return
+        if data == "market:sell":
+            answer_callback(query["id"], "ثبت محصول پس از تکمیل فرم فروشنده فعال می‌شود")
+            send(chat, "➕ ثبت محصول فروشنده در مرحله بعدی توسعه فعال می‌شود. فعلاً می‌توانی محصولات تأییدشده بازار را ببینی."); return
+        if data.startswith("market:buy:"):
+            answer_callback(query["id"], "ثبت سفارش و پرداخت امن هنوز فعال نشده است")
+            send(chat, "🛡 برای جلوگیری از کسر وجه بدون تضمین تحویل، خرید این بخش تا راه‌اندازی پرداخت امانی غیرفعال است."); return
+        if data == "auction:home":
+            auction_list(chat); answer_callback(query["id"],"فهرست مزایده‌ها"); return
+        if data.startswith("auction:chart:"):
+            aid=int(data.rsplit(":",1)[1]); auction_show_chart(chat,aid); answer_callback(query["id"],"نمودار به‌روزرسانی شد"); return
+        if data.startswith("auction:watch:"):
+            aid=int(data.rsplit(":",1)[1]); auction_watch(chat,aid); answer_callback(query["id"],"مزایده دنبال می‌شود"); return
+        if data.startswith("auction:bid:"):
+            aid=int(data.rsplit(":",1)[1])
+            state=USER_STATE.setdefault(str(chat),{}); state["auction_bid_step"]="amount"; state["auction_bid_id"]=aid; save_user_state()
+            send(chat,"💬 مبلغ پیشنهادی خودت را به توکن وارد کن. مبلغ باید حداقل به اندازه افزایش مجاز از پیشنهاد فعلی بیشتر باشد. برای لغو /cancel را بفرست.")
+            answer_callback(query["id"],"منتظر مبلغ پیشنهاد"); return
         if data == "wallet:topup":
             wallet_topup_start(chat)
             answer_callback(query["id"], "مبلغ شارژ را وارد کن")
@@ -1361,6 +2077,61 @@ def handle_callback(query):
             if not is_primary_admin(chat) and data not in ("admin:home", "admin:orders") and not data.startswith(("admin:approve:", "admin:reject:")):
                 answer_callback(query["id"], "این بخش فقط برای مدیر اصلی فعال است")
                 return
+            if data == "admin:chance":
+                chance_admin_panel(chat); answer_callback(query["id"],"مدیریت بازی شانس"); return
+            if data == "admin:chance:entry":
+                state=USER_STATE.setdefault(str(chat),{}); state["chance_admin_step"]="entry"; save_user_state()
+                current=int(chance_admin_settings().get("group_entry_points") or 10)
+                send(chat,f"مبلغ ورود جدید را از ۱ تا ۱۰۰۰ امتیاز رایگان وارد کن.\nمبلغ فعلی: {current}\nبرای لغو /cancel را بفرست.")
+                answer_callback(query["id"],"منتظر مبلغ جدید"); return
+            if data.startswith("admin:chance:rooms:"):
+                status=data.rsplit(":",1)[1]
+                if status not in ("waiting","matched","settled"): answer_callback(query["id"],"وضعیت نامعتبر"); return
+                chance_admin_rooms(chat,status); answer_callback(query["id"],"فهرست مسابقات"); return
+            if data == "admin:chance:player":
+                chance_admin_player_start(chat); answer_callback(query["id"],"شناسه بازیکن را وارد کن"); return
+            if data == "admin:chance:players":
+                chance_admin_players(chat); answer_callback(query["id"],"فهرست بازیکنان"); return
+            if data.startswith("admin:chance:player:"):
+                tid=data.rsplit(":",1)[1]
+                if not tid.isdigit(): answer_callback(query["id"],"شناسه نامعتبر"); return
+                current=db("chance_game_wallets",params={"telegram_id":f"eq.{tid}","select":"points","limit":"1"})
+                balance=int(current[0].get("points") or 0) if current else 0
+                state=USER_STATE.setdefault(str(chat),{}); state["chance_admin_step"]="player_delta"; state["chance_admin_target"]=tid; save_user_state()
+                send(chat,f"👤 بازیکن {tid}\nموجودی فعلی: {balance:,} امتیاز\n\nمقدار تغییر را وارد کن. برای افزایش عدد مثبت و برای کاهش عدد منفی بفرست. مثال: 50 یا -20\nبرای مشاهده گردش امتیاز، دکمه زیر را بزن.\nبرای لغو /cancel")
+                send(chat,"گردش تغییرات:",{"inline_keyboard":[[{"text":"📜 تاریخچه امتیاز","callback_data":f"admin:chance:history:{tid}"}]]})
+                answer_callback(query["id"],"منتظر مقدار تغییر"); return
+            if data.startswith("admin:chance:history:"):
+                tid=data.rsplit(":",1)[1]
+                if not tid.isdigit(): answer_callback(query["id"],"شناسه نامعتبر"); return
+                chance_admin_player_history(chat,tid); answer_callback(query["id"],"تاریخچه امتیاز"); return
+            if data == "admin:topups":
+                admin_command(chat,"/topups"); answer_callback(query["id"],"درخواست‌های شارژ"); return
+            if data == "admin:market":
+                rows=db("digital_market_listings",params={"status":"in.(pending,active,paused,sold,rejected)","select":"id,title,category,price_tokens,status,seller_telegram_id","order":"created_at.desc","limit":"30"})
+                if not rows:
+                    send(chat,"🛍 بازار اکانت‌ها: هنوز آگهی‌ای ثبت نشده است.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+                else:
+                    for item in rows:
+                        label={"pending":"در انتظار بررسی","active":"فعال","paused":"متوقف","sold":"فروخته‌شده","rejected":"ردشده"}.get(item.get("status"),item.get("status"))
+                        send(chat,f"🛍 آگهی #{item['id']} | {item.get('title')}\\nدسته: {item.get('category')} | قیمت: {item.get('price_tokens')} توکن\\nفروشنده: {item.get('seller_telegram_id')} | وضعیت: {label}")
+                answer_callback(query["id"],"فهرست آگهی‌های بازار"); return
+            if data == "admin:guide":
+                send(chat,"🧩 راهنمای پنل مدیریت\\n━━━━━━━━━━━━━━\\n🛒 سفارش‌ها: بررسی و تأیید/رد درخواست‌ها\\n👥 کاربران: مشاهده پروفایل، گزارش فعالیت و مسدود/آزادسازی\\n📦 کانفیگ‌ها: افزودن، ویرایش، حذف، ثبت مصرف و غیرفعال‌سازی اشتراک\\n🔨 مزایده‌ها: ایجاد، مشاهده، پایان و لغو\\n💰 شارژ کیف پول: بررسی رسید و تأیید/رد\\n🛍 بازار اکانت‌ها: مشاهده آگهی‌ها\\n⚙️ تنظیمات: پشتیبانی و تنظیمات موجود\\n📊 آمار: گزارش فعالیت ربات\\n\\nدسترسی کامل فقط برای مدیر اصلی محفوظ است.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+                answer_callback(query["id"],"راهنمای مدیریت"); return
+            if data == "admin:auctions":
+                auction_admin_page(chat); answer_callback(query["id"],"مدیریت مزایده‌ها"); return
+            if data == "admin:auction:create":
+                auction_create_start(chat,user); answer_callback(query["id"],"فرم ایجاد مزایده"); return
+            if data.startswith("admin:auction:end:"):
+                aid=int(data.rsplit(":",1)[1])
+                db("auctions","PATCH",{"id":f"eq.{aid}","status":"eq.active"},{"ends_at":datetime.now(timezone.utc).isoformat()},"return=minimal")
+                auction_close_expired(); auction_admin_page(chat); answer_callback(query["id"],"مزایده پایان یافت"); return
+            if data.startswith("admin:auction:cancel:"):
+                aid=int(data.rsplit(":",1)[1])
+                changed=db("auctions","PATCH",{"id":f"eq.{aid}","status":"eq.active"},{"status":"cancelled","updated_at":datetime.now(timezone.utc).isoformat()},"return=representation")
+                if changed: send(changed[0]["seller_telegram_id"],f"❌ مزایده «{changed[0]['title']}» توسط مدیریت لغو شد.")
+                auction_admin_page(chat); answer_callback(query["id"],"مزایده لغو شد"); return
             if data == "admin:home":
                 admin_panel(chat); answer_callback(query["id"], "پنل مدیریت"); return
             if data == "admin:users":
@@ -1502,7 +2273,14 @@ def main():
     offset=int(OFFSET_FILE.read_text().strip()) if OFFSET_FILE.exists() and OFFSET_FILE.read_text().strip().isdigit() else 0
     deadline=time.monotonic()+(5*60*60+50*60)
     retry_delay = 2
+    last_auction_sweep=0.0
     while time.monotonic()<deadline:
+        if db_ready() and time.monotonic()-last_auction_sweep>=60:
+            try:
+                auction_close_expired()
+            except Exception as exc:
+                print(f"Auction expiry check skipped: {type(exc).__name__}: {exc}",flush=True)
+            last_auction_sweep=time.monotonic()
         try:
             updates=api("getUpdates",{"offset":offset,"timeout":20,"allowed_updates":json.dumps(["message","callback_query"])},timeout=30)
             retry_delay = 2
