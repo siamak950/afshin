@@ -561,7 +561,7 @@ def shop(chat):
     if not products:
         send(chat,"🛒 فروشگاه فعلاً محصول فعالی ندارد. بعداً دوباره سر بزن.",menu()); return
     for p in products[:20]:
-        is_config_10gb = str(p.get("volume_gb") or "") in ("10", "10.0") and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ"))
+        is_config_10gb = str(p.get("volume_gb") or "") in ("10", "10.0")
         price = 10 if is_config_10gb else int(p.get("price") or 0)
         title = "📦 بسته کانفیگ ۱۰ گیگ" if is_config_10gb else p["name"]
         text = f"{title}\nنوع: {p.get('service_type','VPN')}\nحجم: {p.get('volume_gb') or 'نامحدود'} GB\nمدت: {p.get('duration_days') or 'نامحدود'} روز\nقیمت هر کاربر: {price} توکن"
