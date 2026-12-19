@@ -1817,9 +1817,23 @@ def handle_message(message):
             state["ai_chat_active"]=False; state["ai_chat_history"]=[]; save_user_state()
             send(chat,"گفت‌وگوی هوش مصنوعی پایان یافت.",menu()); return
         if text in ("/newchat","🆕 گفت‌وگوی جدید"):
-            state["ai_chat_history"]=[]; save_user_state()
+            state["ai_chat_history"]=[]
+            save_user_state()
             send(chat,"🆕 گفت‌وگوی تازه شروع شد. سؤالت را بفرست."); return
-        if text:
+        # A tap on any main-menu button must leave AI mode and run that menu action.
+        main_menu_buttons = {
+            "🔐 ورود / ثبت‌نام مشتری","🛡 ورود مدیر","🌐 بخش اینترنت",
+            "🎯 شرط‌بندی","🛍 بخش فروش","🚪 خروج از حساب",
+            "🔙 بازگشت به منوی اصلی","👤 حساب کاربری من","💰 کیف پول",
+            "🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال",
+            "📥 دریافت کانفیگ","🛰 پروکسی تلگرام","🎲 بازار شانس",
+            "📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","🛒 فروش بسته‌های اینترنتی"
+        }
+        if text in main_menu_buttons or text.startswith("/"):
+            state["ai_chat_active"]=False
+            state["ai_chat_history"]=[]
+            save_user_state()
+        elif text:
             ai_chat_reply(chat,text); return
     if text in ("🤖 چت با هوش مصنوعی","/ai"):
         ai_chat_start(chat); return
