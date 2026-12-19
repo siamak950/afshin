@@ -823,10 +823,26 @@ def admin_orders_page(chat):
         ]}
         send(chat,text,markup)
 
+def admin_stock_page(chat):
+    """Show independent available inventory for each standard config package."""
+    ensure_config_packages()
+    products=db("products",params={"active":"eq.true","service_type":"eq.VPN","select":"id,name,volume_gb","order":"volume_gb.asc"})
+    lines=["📦 موجودی تفکیکی کانفیگ‌ها","━━━━━━━━━━━━━━"]
+    for volume in (10,20,50,100):
+        matches=[p for p in products if int(float(p.get("volume_gb") or 0))==volume]
+        if not matches:
+            lines.append(f"❌ بسته {volume} گیگ: محصول ثبت نشده")
+            continue
+        product=matches[0]
+        available=db("inventory",params={"product_id":f"eq.{product['id']}","status":"eq.available","select":"id","limit":"1000"})
+        lines.append(f"🔹 بسته {volume} گیگ\nشناسه محصول: {product['id']}\nکانفیگ آماده: {len(available)} عدد")
+    lines += ["","برای افزودن کانفیگ به یک بسته:","/addstock شناسه_محصول|متن_کانفیگ"]
+    send(chat,"\n\n".join(lines),{"inline_keyboard":[[{"text":"🔄 به‌روزرسانی موجودی","callback_data":"admin:stock"}],[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+
 def admin_settings_page(chat):
     rows=db("bot_settings",params={"key":"eq.support_username","select":"value","limit":"1"})
     support=rows[0].get("value") if rows else "@tootayana"
-    send(chat,f"⚙️ تنظیمات ربات\\n━━━━━━━━━━━━━━\\nپشتیبانی فعلی: {support}\\n\\nبرای تغییر آیدی پشتیبانی، دستور زیر را بفرست:\\n/setsupport @username\\n\\nبرای مدیریت محصولات و موجودی:\\n/addproduct و /addstock\\n\\nبرای مشاهده آمار: /stats",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+    send(chat,f"⚙️ تنظیمات ربات\\n━━━━━━━━━━━━━━\\nپشتیبانی فعلی: {support}\\n\\nبرای تغییر آیدی پشتیبانی، دستور زیر را بفرست:\\n/setsupport @username\\n\\nبرای مدیریت محصولات و موجودی:\\n/addproduct و /addstock\\nمشاهده موجودی تفکیکی: /stock\\n\\nبرای مشاهده آمار: /stats",{"inline_keyboard":[[{"text":"📦 موجودی بسته‌ها","callback_data":"admin:stock"}],[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
 
 def is_user_blocked(tid):
     if not db_ready() or str(tid)==ADMIN_ID:
@@ -927,6 +943,12 @@ def admin_command(chat, text):
     if cmd=="/stats": admin_stats(chat); return
     if cmd=="/user":
         admin_user_report(chat, arg); return
+    if cmd=="/stock":
+        try: admin_stock_page(chat)
+        except Exception as exc:
+            print(f"Inventory overview failed: {type(exc).__name__}: {exc}", flush=True)
+            send(chat,"⚠️ دریافت موجودی انجام نشد. جدول‌های products و inventory را بررسی کن.")
+        return
     if cmd=="/addproduct":
         parts=arg.split("|")
         if len(parts)!=5: send(chat,"فرمت: /addproduct نام|نوع|قیمت|حجمGB|روز"); return
@@ -936,9 +958,28 @@ def admin_command(chat, text):
         send(chat,"✅ محصول ساخته شد."); return
     if cmd=="/addstock":
         parts=arg.split("|",1)
-        if len(parts)!=2: send(chat,"فرمت: /addstock شناسه_محصول|متن_کانفیگ"); return
-        db("inventory","POST",payload={"product_id":int(parts[0]),"config_text":parts[1].strip(),"status":"available"},prefer="return=minimal")
-        send(chat,"✅ کانفیگ به موجودی محصول اضافه شد."); return
+        if len(parts)!=2 or not parts[1].strip():
+            send(chat,"فرمت: /addstock شناسه_محصول|متن_کانفیگ\nبرای دیدن شناسه و موجودی هر بسته دستور /stock را بزن.")
+            return
+        try:
+            product_id=int(parts[0].strip())
+            products=db("products",params={"id":f"eq.{product_id}","active":"eq.true","select":"id,name,volume_gb,service_type","limit":"1"})
+            if not products:
+                send(chat,"⛔ محصول فعالی با این شناسه پیدا نشد. برای دیدن شناسه بسته‌ها /stock را بزن.")
+                return
+            product=products[0]
+            kind=str(product.get("service_type") or "").lower()
+            volume=int(float(product.get("volume_gb") or 0))
+            if volume not in (10,20,50,100) or not any(k in kind for k in ("vpn","config","کانفیگ","vless","vmess")):
+                send(chat,"⛔ این شناسه مربوط به بسته کانفیگ ۱۰، ۲۰، ۵۰ یا ۱۰۰ گیگ نیست. موجودی این بخش جداگانه مدیریت می‌شود.")
+                return
+            db("inventory","POST",payload={"product_id":product_id,"config_text":parts[1].strip(),"status":"available"},prefer="return=minimal")
+            available=db("inventory",params={"product_id":f"eq.{product_id}","status":"eq.available","select":"id","limit":"1000"})
+            send(chat,f"✅ یک کانفیگ به موجودی بسته {volume} گیگ اضافه شد.\nشناسه محصول: {product_id}\nموجودی آماده این بسته: {len(available)} عدد\n\nبرای مشاهده موجودی همه بسته‌ها /stock را بزن.")
+        except Exception as exc:
+            print(f"Add inventory failed: {type(exc).__name__}: {exc}",flush=True)
+            send(chat,"⚠️ افزودن کانفیگ انجام نشد. شناسه محصول و اتصال پایگاه داده را بررسی کن.")
+        return
     if cmd in ("/approve","/reject"):
         oid=int(arg.strip())
         orders=db("orders",params={"id":f"eq.{oid}","select":"*","limit":"1"})
@@ -1189,6 +1230,8 @@ def handle_callback(query):
                 admin_settings_page(chat); answer_callback(query["id"], "تنظیمات"); return
             if data == "admin:stats":
                 admin_stats(chat); answer_callback(query["id"], "آمار"); return
+            if data == "admin:stock":
+                admin_stock_page(chat); answer_callback(query["id"], "موجودی تفکیکی بسته‌ها"); return
             if data.startswith("admin:user:"):
                 admin_user_card(chat, data.split(":", 2)[2]); answer_callback(query["id"], ""); return
             if data.startswith("admin:report:"):
