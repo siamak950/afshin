@@ -75,12 +75,11 @@ def main():
     today=now.date()
     # One request per 15-minute run: today's fixtures include live and completed scores.
     today_items=football_get({"date":today.isoformat(),"timezone":"UTC"})
-    # One additional request per UTC day loads the next 20 worldwide fixtures.
-    # API-Football requires league/season alongside date-range filters, so use next=20
-    # for a global upcoming-fixture shortlist without consuming one request per league.
+    # One additional request per UTC day loads tomorrow's worldwide fixtures.
+    # The current Free API plan does not include the "next" parameter.
     state=db_request("football_sync_state",params={"key":"eq.future_fixtures","select":"value","limit":"1"})
     if not state or state[0].get("value")!=today.isoformat():
-        future_items=football_get({"next":20,"timezone":"UTC"})
+        future_items=football_get({"date":(today+timedelta(days=1)).isoformat(),"timezone":"UTC"})
         today_items.extend(future_items)
         db_request("football_sync_state","POST",{"on_conflict":"key"},
                    {"key":"future_fixtures","value":today.isoformat(),"updated_at":now.isoformat()},
