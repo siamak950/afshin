@@ -441,7 +441,7 @@ def menu():
     return {"keyboard":[
         [{"text":"👤 حساب کاربری من"},{"text":"💰 کیف پول"}],
         [{"text":"🛒 فروشگاه"},{"text":"🛍 بازار اکانت‌ها"}],
-        [{"text":"📦 خریدهای من"}],
+        [{"text":"🔨 مزایده‌ها"},{"text":"📦 خریدهای من"}],
         [{"text":"📡 اشتراک‌های فعال"},{"text":"🔄 تعویض کانفیگ"}],
         [{"text":"📥 دریافت کانفیگ"},{"text":"🛰 پروکسی تلگرام"}],
         [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}],
@@ -652,6 +652,67 @@ def digital_market(chat, category=None):
     for row in rows:
         body=f"🛍 {row['title']}\nقیمت: {int(row['price_tokens']):,} توکن\nاعتبار: {row.get('duration_label') or 'طبق توضیحات'}\n\n{(row.get('description') or '')[:700]}"
         send(chat,body,{"inline_keyboard":[[{"text":"🛒 درخواست خرید","callback_data":f"market:buy:{row['id']}"}]]})
+
+
+
+def auction_list(chat):
+    rows=db("auctions",params={"status":"eq.active","ends_at":"gt."+datetime.now(timezone.utc).isoformat(),"select":"id,title,current_price,start_price,min_increment,ends_at","order":"ends_at.asc","limit":"20"})
+    if not rows:
+        send(chat,"🔨 فعلاً مزایده فعالی وجود ندارد.",{"inline_keyboard":[[{"text":"🔄 تازه‌سازی","callback_data":"auction:home"}]]}); return
+    for a in rows:
+        markup={"inline_keyboard":[
+            [{"text":"📈 نمودار زنده قیمت","callback_data":f"auction:chart:{a['id']}"},{"text":"👀 دنبال‌کردن","callback_data":f"auction:watch:{a['id']}"}],
+            [{"text":"💬 ثبت پیشنهاد","callback_data":f"auction:bid:{a['id']}"}]
+        ]}
+        send(chat,f"🔨 {a['title']}\nقیمت شروع: {int(a['start_price']):,} توکن\nبالاترین پیشنهاد: {int(a['current_price']):,} توکن\nحداقل افزایش: {int(a['min_increment']):,} توکن\nپایان: {fmt_date(a['ends_at'])}",markup)
+
+def auction_chart_url(auction_id):
+    auction=db("auctions",params={"id":f"eq.{auction_id}","select":"id,title,start_price,current_price,min_increment,ends_at,status","limit":"1"})
+    if not auction: return None
+    bids=db("auction_bids",params={"auction_id":f"eq.{auction_id}","select":"bid_amount,created_at","order":"created_at.asc","limit":"60"})
+    labels=[]; values=[]
+    for b in bids:
+        try: labels.append(datetime.fromisoformat(b["created_at"].replace("Z","+00:00")).astimezone(timezone.utc).strftime("%H:%M:%S"))
+        except Exception: labels.append(str(len(labels)+1))
+        values.append(int(b["bid_amount"]))
+    if not values:
+        labels=["شروع"]; values=[int(auction[0]["start_price"])]
+    config={"type":"line","data":{"labels":labels,"datasets":[{"label":"قیمت پیشنهاد (توکن)","data":values,"borderColor":"#22c55e","backgroundColor":"rgba(34,197,94,0.15)","fill":True,"tension":0.28,"pointRadius":3}]},"options":{"plugins":{"title":{"display":True,"text":str(auction[0]["title"])[:70]},"legend":{"display":True}},"scales":{"x":{"title":{"display":True,"text":"زمان ثبت پیشنهاد"}},"y":{"beginAtZero":False,"title":{"display":True,"text":"توکن"}}}}}
+    return "https://quickchart.io/chart?"+urllib.parse.urlencode({"width":900,"height":440,"format":"png","backgroundColor":"white","c":json.dumps(config,separators=(",",":"),ensure_ascii=False)})
+
+def auction_show_chart(chat, auction_id, notify=False):
+    a=db("auctions",params={"id":f"eq.{auction_id}","select":"id,title,current_price,ends_at,status","limit":"1"})
+    if not a:
+        if not notify: send(chat,"⛔ مزایده پیدا نشد.")
+        return
+    chart=auction_chart_url(auction_id)
+    if not chart:
+        if not notify: send(chat,"⛔ ساخت نمودار ممکن نشد.")
+        return
+    caption=f"📈 نمودار تغییرات قیمت\n{a[0]['title']}\nبالاترین پیشنهاد: {int(a[0]['current_price']):,} توکن\nپایان: {fmt_date(a[0]['ends_at'])}"
+    try: send_photo(chat,chart,caption,{"inline_keyboard":[[{"text":"🔄 به‌روزرسانی نمودار","callback_data":f"auction:chart:{auction_id}"},{"text":"💬 پیشنهاد قیمت","callback_data":f"auction:bid:{auction_id}"}]]})
+    except Exception as exc:
+        print(f"Auction chart delivery failed: {type(exc).__name__}: {exc}",flush=True)
+        if not notify: send(chat,"⚠️ ارسال نمودار انجام نشد. کمی بعد دوباره تلاش کن.")
+
+def auction_watch(chat, auction_id):
+    db("auction_watchers","POST",payload={"auction_id":int(auction_id),"telegram_id":str(chat)},prefer="resolution=merge-duplicates,return=minimal")
+    send(chat,"👀 این مزایده را دنبال می‌کنی. با ثبت هر پیشنهاد جدید، نمودار و قیمت تازه برایت ارسال می‌شود.")
+    auction_show_chart(chat,auction_id)
+
+def auction_place_bid(chat, auction_id, amount):
+    result=db_rpc("place_auction_bid",{"p_auction_id":int(auction_id),"p_bidder_telegram_id":str(chat),"p_bid_amount":int(amount)})
+    if not isinstance(result,dict) or not result.get("ok"):
+        reason=(result or {}).get("error","پیشنهاد ثبت نشد") if isinstance(result,dict) else "پیشنهاد ثبت نشد"
+        send(chat,f"⛔ {reason}"); return
+    send(chat,f"✅ پیشنهاد {int(amount):,} توکن ثبت شد. بالاترین قیمت جدید: {int(result.get('current_price',amount)):,} توکن")
+    auction_show_chart(chat,auction_id)
+    watchers=db("auction_watchers",params={"auction_id":f"eq.{auction_id}","select":"telegram_id","limit":"100"})
+    for watcher in watchers:
+        target=str(watcher["telegram_id"])
+        if target != str(chat):
+            auction_show_chart(target,auction_id,notify=True)
+
 
 def my_orders(chat, user):
     if not db_ready():
@@ -1250,6 +1311,15 @@ def handle_message(message):
                 admin_config_package_page(chat,volume)
             else: send(chat,"⛔ موردی برای ویرایش پیدا نشد.")
             return
+    if state.get("auction_bid_step")=="amount":
+        if text=="/cancel":
+            state.pop("auction_bid_step",None); state.pop("auction_bid_id",None); save_user_state()
+            send(chat,"ثبت پیشنهاد لغو شد."); return
+        if not text.replace(",","").isdigit() or int(text.replace(",",""))<=0:
+            send(chat,"مبلغ پیشنهاد باید عدد صحیح مثبت باشد. برای لغو /cancel را بفرست."); return
+        aid=int(state.get("auction_bid_id") or 0); amount=int(text.replace(",",""))
+        state.pop("auction_bid_step",None); state.pop("auction_bid_id",None); save_user_state()
+        auction_place_bid(chat,aid,amount); return
     if state.get("wallet_topup_step")=="amount":
         value=text.replace(",","").replace("٬","").strip()
         if not value.isdigit() or not 10000<=int(value)<=50000000 or int(value)%1000:
@@ -1302,6 +1372,7 @@ def handle_message(message):
     elif normalized in ("🔄 تعویض کانفیگ","/changeconfig"): config_change_start(chat,user)
     elif normalized in ("🛒 فروشگاه","/shop"): shop(chat)
     elif normalized in ("🛍 بازار اکانت‌ها","/market"): digital_market(chat)
+    elif normalized in ("🔨 مزایده‌ها","/auctions"): auction_list(chat)
     elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
     elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
     elif normalized in ("📊 حجم و زمان باقی‌مانده","/usage"): subscriptions(chat,user)
@@ -1370,6 +1441,17 @@ def handle_callback(query):
         if data.startswith("market:buy:"):
             answer_callback(query["id"], "ثبت سفارش و پرداخت امن هنوز فعال نشده است")
             send(chat, "🛡 برای جلوگیری از کسر وجه بدون تضمین تحویل، خرید این بخش تا راه‌اندازی پرداخت امانی غیرفعال است."); return
+        if data == "auction:home":
+            auction_list(chat); answer_callback(query["id"],"فهرست مزایده‌ها"); return
+        if data.startswith("auction:chart:"):
+            aid=int(data.rsplit(":",1)[1]); auction_show_chart(chat,aid); answer_callback(query["id"],"نمودار به‌روزرسانی شد"); return
+        if data.startswith("auction:watch:"):
+            aid=int(data.rsplit(":",1)[1]); auction_watch(chat,aid); answer_callback(query["id"],"مزایده دنبال می‌شود"); return
+        if data.startswith("auction:bid:"):
+            aid=int(data.rsplit(":",1)[1])
+            state=USER_STATE.setdefault(str(chat),{}); state["auction_bid_step"]="amount"; state["auction_bid_id"]=aid; save_user_state()
+            send(chat,"💬 مبلغ پیشنهادی خودت را به توکن وارد کن. مبلغ باید حداقل به اندازه افزایش مجاز از پیشنهاد فعلی بیشتر باشد. برای لغو /cancel را بفرست.")
+            answer_callback(query["id"],"منتظر مبلغ پیشنهاد"); return
         if data == "wallet:topup":
             wallet_topup_start(chat)
             answer_callback(query["id"], "مبلغ شارژ را وارد کن")
