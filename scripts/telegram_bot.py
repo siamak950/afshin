@@ -836,8 +836,83 @@ def admin_stock_page(chat):
         product=matches[0]
         available=db("inventory",params={"product_id":f"eq.{product['id']}","status":"eq.available","select":"id","limit":"1000"})
         lines.append(f"🔹 بسته {volume} گیگ\nشناسه محصول: {product['id']}\nکانفیگ آماده: {len(available)} عدد")
-    lines += ["","برای افزودن کانفیگ به یک بسته:","/addstock شناسه_محصول|متن_کانفیگ"]
+    keyboard=[[{"text":f"⚙️ مدیریت بسته {v} گیگ","callback_data":f"admin:pkg:{v}"}] for v in (10,20,50,100)]
+    lines += ["","برای مدیریت، افزودن، ویرایش و حذف کانفیگ‌های هر بسته، دکمه همان بسته را بزن."]
+    send(chat,"\n".join(lines),{"inline_keyboard":keyboard+[[{"text":"🔄 به‌روزرسانی","callback_data":"admin:stock"}],[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+    return
     send(chat,"\n\n".join(lines),{"inline_keyboard":[[{"text":"🔄 به‌روزرسانی موجودی","callback_data":"admin:stock"}],[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+
+def admin_config_package_page(chat, volume):
+    """Manage available configs and inspect active subscriptions for one package size."""
+    if volume not in (10,20,50,100):
+        send(chat,"⛔ بسته نامعتبر است."); return
+    products=db("products",params={"active":"eq.true","service_type":"eq.VPN","volume_gb":f"eq.{volume}","select":"id,name,volume_gb","order":"id.asc","limit":"1"})
+    if not products:
+        send(chat,f"⛔ محصول {volume} گیگ پیدا نشد.",{"inline_keyboard":[[{"text":"⬅️ موجودی بسته‌ها","callback_data":"admin:stock"}]]}); return
+    product=products[0]
+    items=db("inventory",params={"product_id":f"eq.{product['id']}","status":"eq.available","select":"id,config_text,created_at","order":"id.asc","limit":"50"})
+    subs=db("subscriptions",params={"service_type":"eq.VPN","status":"eq.active","total_gb":f"eq.{volume}","select":"id,telegram_id,order_id,total_gb,used_gb,config_text,created_at","order":"created_at.desc","limit":"50"})
+    lines=[f"📦 مدیریت کانفیگ‌های بسته {volume} گیگ","━━━━━━━━━━━━━━",
+           f"🟢 موجودی آماده: {len(items)} کانفیگ",
+           f"👥 کانفیگ‌های فعال کاربران: {len(subs)}"]
+    keyboard=[[{"text":"➕ افزودن کانفیگ جدید","callback_data":f"admin:cfgadd:{product['id']}"}]]
+    for item in items:
+        preview=str(item.get("config_text") or "").replace("\n"," ")[:32]
+        lines.append(f"\n🆕 موجودی #{item['id']} | آماده تخصیص\n{preview}")
+        keyboard.append([{"text":f"✏️ ویرایش موجودی #{item['id']}","callback_data":f"admin:cfgedit:inv:{item['id']}"},
+                         {"text":f"🗑 حذف #{item['id']}","callback_data":f"admin:cfgdel:inv:{item['id']}"}])
+    for sub in subs:
+        total=float(sub.get("total_gb") or volume)
+        used=float(sub.get("used_gb") or 0)
+        remaining=max(0,total-used)
+        lines.append(f"\n👤 اشتراک #{sub['id']} | کاربر {sub.get('telegram_id')}\nحجم باقی‌مانده: {remaining:.2f} از {total:.2f} گیگابایت")
+        keyboard.append([{"text":f"✏️ ویرایش کانفیگ اشتراک #{sub['id']}","callback_data":f"admin:cfgedit:sub:{sub['id']}"},
+                         {"text":f"⛔ غیرفعال‌سازی #{sub['id']}","callback_data":f"admin:cfgdel:sub:{sub['id']}"}])
+    keyboard += [[{"text":"⬅️ بازگشت به موجودی بسته‌ها","callback_data":"admin:stock"}]]
+    send(chat,"\n".join(lines),{"inline_keyboard":keyboard})
+
+def admin_config_edit_start(chat, kind, item_id):
+    if kind=="inv":
+        rows=db("inventory",params={"id":f"eq.{item_id}","status":"eq.available","select":"id,config_text","limit":"1"})
+        if not rows:
+            send(chat,"⛔ این کانفیگ آماده پیدا نشد یا قبلاً تخصیص داده شده است."); return
+        current=rows[0].get("config_text") or ""
+    else:
+        rows=db("subscriptions",params={"id":f"eq.{item_id}","status":"eq.active","select":"id,config_text","limit":"1"})
+        if not rows:
+            send(chat,"⛔ اشتراک فعال پیدا نشد."); return
+        current=rows[0].get("config_text") or ""
+    state=USER_STATE.setdefault(str(chat),{})
+    state["admin_config_step"]="edit"
+    state["admin_config_kind"]=kind
+    state["admin_config_id"]=int(item_id)
+    save_user_state()
+    send(chat,f"✏️ متن جدید کانفیگ {kind} #{item_id} را در یک پیام بفرست.\n\nمتن فعلی:\n{current[:900]}\n\nبرای لغو /cancel را بفرست.")
+
+def admin_config_delete_confirm(chat, kind, item_id):
+    label="کانفیگ آماده" if kind=="inv" else "اشتراک فعال کاربر"
+    send(chat,f"⚠️ مطمئنی {label} شماره #{item_id} حذف/غیرفعال شود؟",{"inline_keyboard":[
+        [{"text":"بله، انجام بده","callback_data":f"admin:cfgconfirm:{kind}:{item_id}"}],
+        [{"text":"لغو","callback_data":"admin:stock"}]
+    ]})
+
+def admin_config_delete(chat, kind, item_id):
+    if kind=="inv":
+        changed=db("inventory","DELETE",{"id":f"eq.{item_id}","status":"eq.available"} ,prefer="return=representation")
+        if changed:
+            send(chat,f"🗑 کانفیگ آماده #{item_id} حذف شد.")
+        else:
+            send(chat,"⛔ کانفیگ پیدا نشد یا قبلاً تخصیص داده شده است.")
+    else:
+        rows=db("subscriptions",params={"id":f"eq.{item_id}","status":"eq.active","select":"id,telegram_id,config_text","limit":"1"})
+        if not rows:
+            send(chat,"⛔ اشتراک فعال پیدا نشد."); return
+        sub=rows[0]
+        db("subscriptions","PATCH",{"id":f"eq.{item_id}","status":"eq.active"},{"status":"disabled"},"return=minimal")
+        db("inventory","PATCH",{"assigned_to":f"eq.{sub['telegram_id']}","status":"eq.assigned","config_text":f"eq.{sub.get('config_text') or ''}"},{"status":"disabled"},"return=minimal")
+        send(chat,f"⛔ اشتراک #{item_id} غیرفعال شد. سابقه آن برای گزارش‌گیری حفظ شده است.")
+        try: send(sub["telegram_id"],f"⚠️ اشتراک شماره #{item_id} توسط مدیریت غیرفعال شد.")
+        except Exception: pass
 
 def admin_settings_page(chat):
     rows=db("bot_settings",params={"key":"eq.support_username","select":"value","limit":"1"})
@@ -1074,6 +1149,46 @@ def handle_message(message):
                 send_photo(ADMIN_ID,photo_id,f"💰 شارژ #{topup_id} | کاربر {user['id']} | واریزی {amount:,} تومان | {amount//1000:,} توکن",markup)
             return
         return
+    if state.get("admin_config_step"):
+        if not is_primary_admin(chat):
+            state.pop("admin_config_step",None); state.pop("admin_config_kind",None); state.pop("admin_config_id",None); state.pop("admin_config_product_id",None); save_user_state()
+            send(chat,"⛔ این عملیات فقط برای مدیر اصلی فعال است."); return
+        if text=="/cancel":
+            for key in ("admin_config_step","admin_config_kind","admin_config_id","admin_config_product_id"): state.pop(key,None)
+            save_user_state(); send(chat,"عملیات لغو شد."); return
+        step=state.get("admin_config_step")
+        if step=="add":
+            product_id=int(state.get("admin_config_product_id") or 0)
+            products=db("products",params={"id":f"eq.{product_id}","active":"eq.true","select":"id,volume_gb","limit":"1"})
+            if not products or not text:
+                send(chat,"متن کانفیگ خالی است یا بسته پیدا نشد. دوباره متن را بفرست یا /cancel بزن."); return
+            db("inventory","POST",payload={"product_id":product_id,"config_text":text,"status":"available"},prefer="return=minimal")
+            volume=int(float(products[0].get("volume_gb") or 0))
+            for key in ("admin_config_step","admin_config_kind","admin_config_id","admin_config_product_id"): state.pop(key,None)
+            save_user_state(); send(chat,f"✅ کانفیگ جدید به موجودی بسته {volume} گیگ اضافه شد.")
+            admin_config_package_page(chat,volume); return
+        if step=="edit":
+            kind=state.get("admin_config_kind"); item_id=int(state.get("admin_config_id") or 0)
+            if not text:
+                send(chat,"متن کانفیگ خالی است. متن جدید را بفرست یا /cancel بزن."); return
+            if kind=="inv":
+                changed=db("inventory","PATCH",{"id":f"eq.{item_id}","status":"eq.available"},{"config_text":text},"return=representation")
+                volume_rows=db("products",params={"id":f"eq.{changed[0]['product_id']}","select":"volume_gb","limit":"1"}) if changed else []
+            else:
+                changed=db("subscriptions","PATCH",{"id":f"eq.{item_id}","status":"eq.active"},{"config_text":text},"return=representation")
+                volume_rows=[{"volume_gb":changed[0].get("total_gb")} ] if changed else []
+                if changed:
+                    db("inventory","PATCH",{"assigned_to":f"eq.{changed[0]['telegram_id']}","status":"eq.assigned"},{"config_text":text},"return=minimal")
+                    try: send(changed[0]["telegram_id"],f"✏️ کانفیگ اشتراک #{item_id} توسط مدیریت به‌روزرسانی شد.\nکانفیگ جدید:\n{text[:3000]}")
+                    except Exception: pass
+            for key in ("admin_config_step","admin_config_kind","admin_config_id","admin_config_product_id"): state.pop(key,None)
+            save_user_state()
+            if changed:
+                send(chat,f"✅ کانفیگ #{item_id} ویرایش شد.")
+                volume=int(float((volume_rows[0].get("volume_gb") if volume_rows else 10) or 10))
+                admin_config_package_page(chat,volume)
+            else: send(chat,"⛔ موردی برای ویرایش پیدا نشد.")
+            return
     if state.get("wallet_topup_step")=="amount":
         value=text.replace(",","").replace("٬","").strip()
         if not value.isdigit() or not 10000<=int(value)<=50000000 or int(value)%1000:
@@ -1232,6 +1347,19 @@ def handle_callback(query):
                 admin_stats(chat); answer_callback(query["id"], "آمار"); return
             if data == "admin:stock":
                 admin_stock_page(chat); answer_callback(query["id"], "موجودی تفکیکی بسته‌ها"); return
+            if data.startswith("admin:pkg:"):
+                volume=int(data.rsplit(":",1)[1]); admin_config_package_page(chat,volume); answer_callback(query["id"],f"مدیریت بسته {volume} گیگ"); return
+            if data.startswith("admin:cfgadd:"):
+                product_id=int(data.rsplit(":",1)[1])
+                state=USER_STATE.setdefault(str(chat),{}); state["admin_config_step"]="add"; state["admin_config_product_id"]=product_id; save_user_state()
+                send(chat,"➕ متن کامل کانفیگ جدید را در یک پیام بفرست. برای لغو /cancel را بزن.")
+                answer_callback(query["id"],"منتظر متن کانفیگ"); return
+            if data.startswith("admin:cfgedit:"):
+                _,_,kind,item_id=data.split(":",3); admin_config_edit_start(chat,kind,int(item_id)); answer_callback(query["id"],"متن کانفیگ را ارسال کن"); return
+            if data.startswith("admin:cfgdel:"):
+                _,_,kind,item_id=data.split(":",3); admin_config_delete_confirm(chat,kind,int(item_id)); answer_callback(query["id"],"تأیید حذف"); return
+            if data.startswith("admin:cfgconfirm:"):
+                _,_,kind,item_id=data.split(":",3); admin_config_delete(chat,kind,int(item_id)); admin_stock_page(chat); answer_callback(query["id"],"عملیات انجام شد"); return
             if data.startswith("admin:user:"):
                 admin_user_card(chat, data.split(":", 2)[2]); answer_callback(query["id"], ""); return
             if data.startswith("admin:report:"):
