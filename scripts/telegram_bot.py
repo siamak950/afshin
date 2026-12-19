@@ -2361,7 +2361,7 @@ def handle_callback(query):
             if data == "admin:topups":
                 admin_command(chat,"/topups"); answer_callback(query["id"],"درخواست‌های شارژ"); return
             if data == "admin:market:orders":
-                rows=db("digital_market_orders",params={"status":"in.(awaiting_admin,paid,delivering)","select":"id,buyer_telegram_id,seller_telegram_id,price_toman,receipt_text,status","order":"created_at.asc","limit":"30"})
+                rows=db("digital_market_orders",params={"status":"in.(awaiting_admin,paid,delivering)","select":"id,listing_id,buyer_telegram_id,seller_telegram_id,price_toman,receipt_text,status","order":"created_at.asc","limit":"30"})
                 if not rows: send(chat,"سفارش باز بازار وجود ندارد."); answer_callback(query["id"],"فهرست سفارش‌ها"); return
                 for o in rows:
                     body="سفارش #{} | {:,} تومان\nخریدار: {}\nفروشنده: {}\nوضعیت: {}\nرسید: {}".format(o["id"],int(o.get("price_toman") or 0),o["buyer_telegram_id"],o["seller_telegram_id"],o["status"],(o.get("receipt_text") or "")[:900])
@@ -2384,6 +2384,10 @@ def handle_callback(query):
                     elif action=="reject": send(o["buyer_telegram_id"],"پرداخت سفارش #{} تأیید نشد. با پشتیبانی تماس بگیر.".format(oid))
                     elif action=="deliver": send(o["buyer_telegram_id"],"تحویل سفارش #{} آغاز شد.".format(oid))
                     else:
+                        li=db("digital_market_listings",params={"id":f"eq.{o.get('listing_id')}","select":"id,is_admin_product,stock_quantity","limit":"1"})
+                        if li and li[0].get("is_admin_product"):
+                            remain=max(0,int(li[0].get("stock_quantity") or 0)-1)
+                            db("digital_market_listings","PATCH",{"id":f"eq.{o.get('listing_id')}","is_admin_product":"eq.true"},{"stock_quantity":remain,"status":"active" if remain>0 else "paused","updated_at":datetime.now(timezone.utc).isoformat()},"return=minimal")
                         send(o["buyer_telegram_id"],"تحویل سفارش #{} تکمیل شد.".format(oid))
                         send(o["seller_telegram_id"],"سفارش #{} تکمیل شد.".format(oid))
                     send(chat,"وضعیت سفارش به‌روزرسانی شد.")
