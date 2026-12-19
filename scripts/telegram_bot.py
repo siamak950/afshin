@@ -892,7 +892,7 @@ def menu():
         [{"text":"🔐 ورود / ثبت‌نام مشتری"},{"text":"🛡 ورود مدیر"}],
         [{"text":"🌐 بخش اینترنت"}],
         [{"text":"🎯 شرط‌بندی"}],
-        [{"text":"🏷 مناقصه‌ها"}],
+        [{"text":"🛍 بخش فروش"}],
         [{"text":"🚪 خروج از حساب"}]
     ],"resize_keyboard":True,"is_persistent":True}
 
@@ -1092,7 +1092,8 @@ def digital_market(chat, category=None):
     if not db_ready():
         send(chat, "🛍 بازار اکانت‌ها پس از اجرای migration بازار در Supabase فعال می‌شود.", menu()); return
     categories = {
-        "ai": "🤖 هوش مصنوعی", "design": "🎨 طراحی و گرافیک",
+        "ai_premium": "🤖 حساب‌های پرمیوم هوش مصنوعی", "virtual_numbers": "📱 شماره‌های مجازی",
+        "design": "🎨 طراحی و گرافیک",
         "video": "🎬 تدوین و ویدئو", "education": "📚 آموزش",
         "gaming": "🎮 بازی", "software": "💻 نرم‌افزار", "other": "📦 سایر"
     }
@@ -1102,7 +1103,7 @@ def digital_market(chat, category=None):
             for key,label in categories.items()
         ]}
         markup["inline_keyboard"].append([{"text":"➕ درخواست ثبت محصول","callback_data":"market:sell"}])
-        send(chat,"🛍 بازار اکانت‌ها و اشتراک‌های دیجیتال\n━━━━━━━━━━━━━━\nدسته‌بندی موردنظرت را انتخاب کن. آگهی‌های فروش پس از تأیید مدیریت نمایش داده می‌شوند.",markup)
+        send(chat,"🛍 بخش فروش\n━━━━━━━━━━━━━━\n🤖 خرید و فروش اشتراک‌ها و حساب‌های پرمیوم هوش مصنوعی\n📱 خرید و فروش شماره‌های مجازی\n\nآگهی‌ها پس از بررسی مدیر نمایش داده می‌شوند. فقط اشتراک یا حسابی را عرضه کن که انتقال آن طبق قوانین ارائه‌دهنده مجاز باشد؛ اطلاعات ورود شخصی یا حساب‌های غیرقابل‌انتقال پذیرفته نیست.",markup)
         return
     rows=db("digital_market_listings",params={"category":f"eq.{category}","status":"eq.active","select":"id,title,description,price_tokens,duration_label","order":"created_at.desc","limit":"20"})
     if not rows:
@@ -1389,7 +1390,7 @@ def admin_panel(chat):
            "", "از دکمه‌های زیر برای مدیریت ربات استفاده کن."]
     markup={"inline_keyboard":[
         [{"text":f"🛒 درخواست‌های خرید ({len(pending)})","callback_data":"admin:orders"},{"text":"👥 مدیریت کاربران","callback_data":"admin:users"}],
-        [{"text":"📦 کانفیگ‌ها و موجودی","callback_data":"admin:stock"},{"text":"🔨 مزایده‌ها","callback_data":"admin:auctions"}],
+        [{"text":"📦 کانفیگ‌ها و موجودی","callback_data":"admin:stock"},{"text":"🛍 مدیریت فروش","callback_data":"admin:market"}],
         [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"},{"text":"📊 آمار ربات","callback_data":"admin:stats"}],
         [{"text":"💰 درخواست‌های شارژ کیف پول","callback_data":"admin:topups"}],
         [{"text":"🛍 مدیریت بازار اکانت‌ها","callback_data":"admin:market"}],
@@ -1740,6 +1741,24 @@ def handle_message(message):
         else:
             send(chat,"🌟 به Afshin VPN Manager خوش آمدی! برای ادامه وارد حساب شو یا حساب مشتری بساز.",menu()); begin_customer_access(chat)
         return
+    if state.get("market_sell_step") == "details":
+        if text == "/cancel":
+            state.pop("market_sell_step",None); state.pop("market_sell_category",None); save_user_state()
+            send(chat,"ثبت آگهی لغو شد."); return
+        parts=[x.strip() for x in text.split("|")]
+        if len(parts)!=4 or not parts[0] or not parts[1] or not parts[2].isdigit() or int(parts[2])<1 or len(parts[0])>100 or len(parts[1])>2000 or len(parts[3])>80:
+            send(chat,"قالب درست نیست. چهار بخش را با | جدا کن و قیمت را عدد مثبت وارد کن. لغو: /cancel"); return
+        try:
+            if not db_ready(): raise RuntimeError("Supabase is not configured")
+            profile_for(user)
+            db("digital_market_listings","POST",payload={"seller_telegram_id":str(chat),"category":state.get("market_sell_category"),"title":parts[0],"description":parts[1],"price_tokens":int(parts[2]),"duration_label":parts[3],"delivery_method":"manual","status":"pending"},prefer="return=minimal")
+            state.pop("market_sell_step",None); state.pop("market_sell_category",None); save_user_state()
+            send(chat,"✅ آگهی ثبت شد و برای بررسی مدیر ارسال شد. پس از تأیید در فهرست فروش نمایش داده می‌شود.",menu())
+            if ADMIN_ID: send(ADMIN_ID,f"🛍 آگهی فروش جدید\nفروشنده: {chat}\nعنوان: {parts[0]}\nبرای بررسی به پنل مدیریت بازار برو.")
+        except Exception as exc:
+            print(f"Marketplace listing submission failed: {type(exc).__name__}: {exc}",flush=True)
+            send(chat,"⚠️ ثبت آگهی انجام نشد. migration بازار را بررسی کن.")
+        return
     if customer_login_message(chat,text,message.get("message_id")): return
     if customer_registration_message(chat,text,message.get("message_id")): return
     if admin_login_message(chat,text,message.get("message_id")): return
@@ -1990,8 +2009,7 @@ def handle_message(message):
     elif normalized in ("💰 کیف پول","/wallet"): wallet_page(chat,user)
     elif normalized in ("🔄 تعویض کانفیگ","/changeconfig"): config_change_start(chat,user)
     elif normalized in ("🛒 فروش بسته‌های اینترنتی","🛒 فروشگاه","/shop"): shop(chat)
-    elif normalized in ("🛍 بازار اکانت‌ها","/market"): digital_market(chat)
-    elif normalized in ("🏷 مناقصه‌ها","🔨 مزایده‌ها","/auctions"): auction_list(chat)
+    elif normalized in ("🛍 بخش فروش","🛍 بازار اکانت‌ها","/market"): digital_market(chat)
     elif normalized in ("🎯 شرط‌بندی","🎲 بازار شانس","/chance"): chance_home(chat,user)
     elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
     elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
@@ -2118,8 +2136,15 @@ def handle_callback(query):
         if data.startswith("market:cat:"):
             digital_market(chat, data.split(":",2)[2]); answer_callback(query["id"], "فهرست محصولات"); return
         if data == "market:sell":
-            answer_callback(query["id"], "ثبت محصول پس از تکمیل فرم فروشنده فعال می‌شود")
-            send(chat, "➕ ثبت محصول فروشنده در مرحله بعدی توسعه فعال می‌شود. فعلاً می‌توانی محصولات تأییدشده بازار را ببینی."); return
+            state=USER_STATE.setdefault(str(chat),{}); state["market_sell_step"]="category"; save_user_state()
+            send(chat,"➕ ثبت آگهی فروش\nدسته را انتخاب کن:",{"inline_keyboard":[[{"text":"🤖 حساب پرمیوم هوش مصنوعی","callback_data":"market:sellcat:ai_premium"}],[{"text":"📱 شماره مجازی","callback_data":"market:sellcat:virtual_numbers"}]]})
+            answer_callback(query["id"],"انتخاب دسته آگهی"); return
+        if data.startswith("market:sellcat:"):
+            cat=data.rsplit(":",1)[1]
+            if cat not in ("ai_premium","virtual_numbers"): answer_callback(query["id"],"دسته نامعتبر"); return
+            state=USER_STATE.setdefault(str(chat),{}); state["market_sell_category"]=cat; state["market_sell_step"]="details"; save_user_state()
+            send(chat,"اطلاعات آگهی را در یک پیام و با | جدا کن:\nعنوان | توضیحات | قیمت به توکن | مدت/اعتبار\nمثال: اشتراک AI یک‌ماهه | فعال‌سازی با دعوت رسمی | 500 | ۳۰ روز\n\nرمز عبور یا کد یک‌بارمصرف ارسال نکن. فقط موارد قابل‌انتقال و مجاز پذیرفته می‌شوند. لغو: /cancel")
+            answer_callback(query["id"],"منتظر مشخصات آگهی"); return
         if data.startswith("market:buy:"):
             answer_callback(query["id"], "ثبت سفارش و پرداخت امن هنوز فعال نشده است")
             send(chat, "🛡 برای جلوگیری از کسر وجه بدون تضمین تحویل، خرید این بخش تا راه‌اندازی پرداخت امانی غیرفعال است."); return
