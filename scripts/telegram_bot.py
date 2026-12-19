@@ -2253,6 +2253,35 @@ def handle_callback(query):
                 chance_admin_player_history(chat,tid); answer_callback(query["id"],"تاریخچه امتیاز"); return
             if data == "admin:topups":
                 admin_command(chat,"/topups"); answer_callback(query["id"],"درخواست‌های شارژ"); return
+            if data == "admin:market:orders":
+                rows=db("digital_market_orders",params={"status":"in.(awaiting_admin,paid,delivering)","select":"id,buyer_telegram_id,seller_telegram_id,price_toman,receipt_text,status","order":"created_at.asc","limit":"30"})
+                if not rows: send(chat,"سفارش باز بازار وجود ندارد."); answer_callback(query["id"],"فهرست سفارش‌ها"); return
+                for o in rows:
+                    body="سفارش #{} | {:,} تومان\nخریدار: {}\nفروشنده: {}\nوضعیت: {}\nرسید: {}".format(o["id"],int(o.get("price_toman") or 0),o["buyer_telegram_id"],o["seller_telegram_id"],o["status"],(o.get("receipt_text") or "")[:900])
+                    if o["status"]=="awaiting_admin": buttons=[[{"text":"✅ تأیید پرداخت","callback_data":"admin:marketorder:approve:{}".format(o["id"])},{"text":"❌ رد پرداخت","callback_data":"admin:marketorder:reject:{}".format(o["id"])}]]
+                    elif o["status"]=="paid": buttons=[[{"text":"📦 شروع تحویل","callback_data":"admin:marketorder:deliver:{}".format(o["id"])}]]
+                    else: buttons=[[{"text":"✅ تحویل تکمیل شد","callback_data":"admin:marketorder:complete:{}".format(o["id"])}]]
+                    send(chat,body,{"inline_keyboard":buttons})
+                answer_callback(query["id"],"سفارش‌های بازار"); return
+            if data.startswith("admin:marketorder:"):
+                _,_,_,action,raw_id=data.split(":"); oid=int(raw_id)
+                moves={"approve":("awaiting_admin","paid"),"reject":("awaiting_admin","rejected"),"deliver":("paid","delivering"),"complete":("delivering","completed")}
+                if action not in moves: answer_callback(query["id"],"عملیات نامعتبر"); return
+                before,after=moves[action]
+                changed=db("digital_market_orders","PATCH",{"id":"eq.{}".format(oid),"status":"eq."+before},{"status":after,"updated_at":datetime.now(timezone.utc).isoformat()},"return=representation")
+                if changed:
+                    o=changed[0]
+                    if action=="approve":
+                        send(o["buyer_telegram_id"],"پرداخت سفارش #{} تأیید شد.".format(oid))
+                        send(o["seller_telegram_id"],"پرداخت سفارش #{} تأیید شد. لطفاً محصول را برای خریدار ارسال کن. شناسه خریدار: {}".format(oid,o["buyer_telegram_id"]))
+                    elif action=="reject": send(o["buyer_telegram_id"],"پرداخت سفارش #{} تأیید نشد. با پشتیبانی تماس بگیر.".format(oid))
+                    elif action=="deliver": send(o["buyer_telegram_id"],"تحویل سفارش #{} آغاز شد.".format(oid))
+                    else:
+                        send(o["buyer_telegram_id"],"تحویل سفارش #{} تکمیل شد.".format(oid))
+                        send(o["seller_telegram_id"],"سفارش #{} تکمیل شد.".format(oid))
+                    send(chat,"وضعیت سفارش به‌روزرسانی شد.")
+                else: send(chat,"سفارش قبلاً بررسی شده یا وجود ندارد.")
+                answer_callback(query["id"],"انجام شد"); return
             if data == "admin:market":
                 rows=db("digital_market_listings",params={"status":"in.(pending,active,paused,sold,rejected)","select":"id,title,category,price_tokens,status,seller_telegram_id","order":"created_at.desc","limit":"30"})
                 if not rows:
