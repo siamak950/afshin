@@ -1,3 +1,4 @@
+# Deployment refresh: restart Telegram bot after previous workflow runs were cancelled.
 #!/usr/bin/env python3
 """Afshin VPN Manager: public Telegram accounts, shop and subscription dashboard."""
 import json, os, time, urllib.parse, urllib.request, urllib.error, hashlib, secrets, hmac
