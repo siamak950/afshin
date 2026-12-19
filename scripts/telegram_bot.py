@@ -2233,10 +2233,22 @@ def handle_callback(query):
                 else:
                     for item in rows:
                         label={"pending":"در انتظار بررسی","active":"فعال","paused":"متوقف","sold":"فروخته‌شده","rejected":"ردشده"}.get(item.get("status"),item.get("status"))
-                        send(chat,f"🛍 آگهی #{item['id']} | {item.get('title')}\\nدسته: {item.get('category')} | قیمت: {item.get('price_tokens')} توکن\\nفروشنده: {item.get('seller_telegram_id')} | وضعیت: {label}")
+                        markup={"inline_keyboard":[]}
+                        if item.get("status")=="pending":
+                            markup["inline_keyboard"]=[[{"text":"✅ تأیید و انتشار","callback_data":f"admin:market:approve:{item['id']}"},{"text":"❌ رد آگهی","callback_data":f"admin:market:reject:{item['id']}"}]]
+                        send(chat,f"🛍 آگهی #{item['id']} | {item.get('title')}\\nدسته: {item.get('category')} | قیمت: {item.get('price_tokens')} توکن\\nفروشنده: {item.get('seller_telegram_id')} | وضعیت: {label}",markup)
                 answer_callback(query["id"],"فهرست آگهی‌های بازار"); return
+            if data.startswith("admin:market:approve:") or data.startswith("admin:market:reject:"):
+                action,listing_id=data.split(":")[2],int(data.rsplit(":",1)[1])
+                status="active" if action=="approve" else "rejected"
+                changed=db("digital_market_listings","PATCH",{"id":f"eq.{listing_id}","status":"eq.pending"},{"status":status,"approved_by":str(chat) if status=="active" else None,"approved_at":datetime.now(timezone.utc).isoformat() if status=="active" else None,"updated_at":datetime.now(timezone.utc).isoformat()},"return=representation")
+                if changed:
+                    seller=str(changed[0].get("seller_telegram_id"))
+                    send(seller,"✅ آگهی شما تأیید و منتشر شد." if status=="active" else "❌ آگهی فروش شما تأیید نشد.")
+                send(chat,"وضعیت آگهی به‌روزرسانی شد.")
+                answer_callback(query["id"],"انجام شد"); return
             if data == "admin:guide":
-                send(chat,"🧩 راهنمای پنل مدیریت\\n━━━━━━━━━━━━━━\\n🛒 سفارش‌ها: بررسی و تأیید/رد درخواست‌ها\\n👥 کاربران: مشاهده پروفایل، گزارش فعالیت و مسدود/آزادسازی\\n📦 کانفیگ‌ها: افزودن، ویرایش، حذف، ثبت مصرف و غیرفعال‌سازی اشتراک\\n🔨 مزایده‌ها: ایجاد، مشاهده، پایان و لغو\\n💰 شارژ کیف پول: بررسی رسید و تأیید/رد\\n🛍 بازار اکانت‌ها: مشاهده آگهی‌ها\\n⚙️ تنظیمات: پشتیبانی و تنظیمات موجود\\n📊 آمار: گزارش فعالیت ربات\\n\\nدسترسی کامل فقط برای مدیر اصلی محفوظ است.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+                send(chat,"🧩 راهنمای پنل مدیریت\\n━━━━━━━━━━━━━━\\n🛒 سفارش‌ها: بررسی و تأیید/رد درخواست‌ها\\n👥 کاربران: مشاهده پروفایل، گزارش فعالیت و مسدود/آزادسازی\\n📦 کانفیگ‌ها: افزودن، ویرایش، حذف، ثبت مصرف و غیرفعال‌سازی اشتراک\\n🛍 فروش: بررسی و تأیید یا رد آگهی‌ها\\n💰 شارژ کیف پول: بررسی رسید و تأیید/رد\\n🛍 بازار اکانت‌ها: مشاهده آگهی‌ها\\n⚙️ تنظیمات: پشتیبانی و تنظیمات موجود\\n📊 آمار: گزارش فعالیت ربات\\n\\nدسترسی کامل فقط برای مدیر اصلی محفوظ است.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
                 answer_callback(query["id"],"راهنمای مدیریت"); return
             if data == "admin:auctions":
                 auction_admin_page(chat); answer_callback(query["id"],"مدیریت مزایده‌ها"); return
