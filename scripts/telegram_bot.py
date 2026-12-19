@@ -513,6 +513,7 @@ def football_wallet(chat):
 
 def football_league_search(chat, query):
     now=datetime.now(timezone.utc)
+    end=now+__import__("datetime").timedelta(days=2)
     rows=db("football_matches",params={
       "status_short":"eq.NS","kickoff_at":f"gte.{now.isoformat()}",
       "select":"fixture_id,league_id,league_name,league_country,home_name,away_name,kickoff_at",
@@ -520,6 +521,8 @@ def football_league_search(chat, query):
     q=query.strip().casefold()
     found={}
     for row in rows:
+        kickoff=datetime.fromisoformat(row["kickoff_at"].replace("Z","+00:00"))
+        if kickoff>end: continue
         league=str(row.get("league_name") or "")
         country=str(row.get("league_country") or "")
         if q not in league.casefold() and q not in country.casefold(): continue
