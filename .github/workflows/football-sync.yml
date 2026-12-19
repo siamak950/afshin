@@ -1,6 +1,10 @@
 name: Afshin football data sync
 
 on:
+  push:
+    branches: [feature/pro-manager-foundation]
+    paths:
+      - ".github/workflows/football-sync.yml"
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
