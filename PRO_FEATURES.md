@@ -61,3 +61,13 @@ This branch adds the additive database foundation for the requested Pro features
 - Per-auction bid history and chart, plus watcher notifications after successful bids.
 - Bids are commitments only. Wallet debit, escrow, refunds, and automatic seller payout are not implemented; settlement must be coordinated outside the bot until a secure escrow workflow is added.
 - Apply supabase/auction_chart_migration.sql first, then supabase/auction_management_migration.sql.
+
+
+## Free-play chance game
+- A 60-second cryptographically seeded random index path with five final-price movement bands.
+- Users receive 100 non-purchasable, non-transferable, non-cashable game points every 24 hours and may stake 1-1,000 game points per round.
+- Correct band prediction returns 4x the stake in game points; incorrect predictions lose the staked game points.
+- Round settlement and point accounting are handled by service-role-only Supabase RPCs; the random path is not shown ahead of time.
+- This is a free-play game only: it does not use wallet tokens, cash, deposits, withdrawals, transfers, or prizes with monetary value.
+- Run `supabase/chance_game_migration.sql` in Supabase SQL Editor before testing. Telegram chart refreshes when the user opens or refreshes the game; it is not a continuous per-second push stream.
+- The bot's GitHub Actions runner is not a permanent always-on process, so round creation/settlement is driven when the bot runs and users interact. A continuously running host is needed for uninterrupted operation.
