@@ -655,16 +655,70 @@ def digital_market(chat, category=None):
 
 
 
+def auction_close_expired():
+    if not db_ready(): return
+    now=datetime.now(timezone.utc).isoformat()
+    rows=db("auctions","PATCH",{"status":"eq.active","ends_at":"lte."+now},{"status":"ended","updated_at":now},"return=representation")
+    for a in rows or []:
+        bids=db("auction_bids",params={"auction_id":f"eq.{a['id']}","select":"bidder_telegram_id,bid_amount","order":"bid_amount.desc,created_at.asc","limit":"1"})
+        if bids:
+            winner=bids[0]
+            send(winner["bidder_telegram_id"],f"🏆 مزایده «{a['title']}» تمام شد. پیشنهاد برنده شما {int(winner['bid_amount']):,} توکن است. برای پرداخت و تحویل با فروشنده هماهنگ کن.")
+            send(a["seller_telegram_id"],f"🔔 مزایده «{a['title']}» تمام شد. برنده {winner['bidder_telegram_id']} با پیشنهاد {int(winner['bid_amount']):,} توکن است. تسویه خارج از ربات انجام می‌شود.")
+        else: send(a["seller_telegram_id"],f"⌛ مزایده «{a['title']}» بدون پیشنهاد تمام شد.")
+
+def auction_create_start(chat,user):
+    if not is_primary_admin(chat) or not is_admin(chat): send(chat,"⛔ فقط مدیر اصلی اجازه ایجاد مزایده دارد."); return
+    if not db_ready(): send(chat,"⛔ اتصال Supabase فعال نیست."); return
+    profile_for(user)
+    st=USER_STATE.setdefault(str(chat),{})
+    for k in list(st):
+        if k.startswith("auction_create_"): st.pop(k,None)
+    st["auction_create_step"]="title"; save_user_state()
+    send(chat,"🆕 عنوان کالا را بفرست (۳ تا ۱۲۰ نویسه). لغو: /cancel")
+
+def auction_create_finish(chat,photo_id=None):
+    from datetime import timedelta
+    st=USER_STATE.setdefault(str(chat),{}); now=datetime.now(timezone.utc)
+    payload={"seller_telegram_id":str(chat),"title":st["auction_create_title"],"description":st.get("auction_create_description",""),
+      "start_price":int(st["auction_create_start_price"]),"current_price":int(st["auction_create_start_price"]),
+      "min_increment":int(st["auction_create_increment"]),"starts_at":now.isoformat(),
+      "ends_at":(now+timedelta(hours=int(st["auction_create_hours"]))).isoformat(),"status":"active"}
+    if photo_id: payload["photo_file_id"]=photo_id
+    rows=db("auctions","POST",payload=payload,prefer="return=representation")
+    for k in list(st):
+        if k.startswith("auction_create_"): st.pop(k,None)
+    save_user_state()
+    if rows:
+        a=rows[0]; send(chat,f"✅ مزایده #{a['id']} ایجاد شد و اکنون فعال است.\\n{a['title']} | قیمت پایه: {int(a['start_price']):,} توکن | پایان: {fmt_date(a['ends_at'])}",{"inline_keyboard":[[{"text":"دیدن مزایده‌ها","callback_data":"auction:home"},{"text":"مدیریت","callback_data":"admin:auctions"}]]})
+    else: send(chat,"⚠️ ذخیره مزایده انجام نشد. migration را بررسی کن.")
+
+def auction_admin_page(chat):
+    if not is_primary_admin(chat): send(chat,"⛔ فقط مدیر اصلی."); return
+    auction_close_expired()
+    rows=db("auctions",params={"status":"in.(active,ended,cancelled)","select":"id,title,current_price,ends_at,status","order":"created_at.desc","limit":"20"})
+    kb=[[{"text":"➕ ایجاد مزایده","callback_data":"admin:auction:create"}]]
+    lines=["🛠 مدیریت مزایده‌ها","━━━━━━━━━━━━━━"]
+    for a in rows:
+        lines.append(f"#{a['id']} {a['title']} | {a['status']} | {int(a['current_price']):,} توکن")
+        if a["status"]=="active":
+            kb.append([{"text":f"⏹ پایان #{a['id']}","callback_data":f"admin:auction:end:{a['id']}"},
+                       {"text":f"❌ لغو #{a['id']}","callback_data":f"admin:auction:cancel:{a['id']}"}])
+    if not rows: lines.append("هنوز مزایده‌ای ثبت نشده است.")
+    send(chat,"\\n".join(lines),{"inline_keyboard":kb})
+
 def auction_list(chat):
-    rows=db("auctions",params={"status":"eq.active","ends_at":"gt."+datetime.now(timezone.utc).isoformat(),"select":"id,title,current_price,start_price,min_increment,ends_at","order":"ends_at.asc","limit":"20"})
+    auction_close_expired()
+    rows=db("auctions",params={"status":"eq.active","ends_at":"gt."+datetime.now(timezone.utc).isoformat(),"select":"id,title,description,photo_file_id,current_price,start_price,min_increment,ends_at","order":"ends_at.asc","limit":"20"})
     if not rows:
         send(chat,"🔨 فعلاً مزایده فعالی وجود ندارد.",{"inline_keyboard":[[{"text":"🔄 تازه‌سازی","callback_data":"auction:home"}]]}); return
     for a in rows:
         markup={"inline_keyboard":[
-            [{"text":"📈 نمودار زنده قیمت","callback_data":f"auction:chart:{a['id']}"},{"text":"👀 دنبال‌کردن","callback_data":f"auction:watch:{a['id']}"}],
-            [{"text":"💬 ثبت پیشنهاد","callback_data":f"auction:bid:{a['id']}"}]
-        ]}
-        send(chat,f"🔨 {a['title']}\nقیمت شروع: {int(a['start_price']):,} توکن\nبالاترین پیشنهاد: {int(a['current_price']):,} توکن\nحداقل افزایش: {int(a['min_increment']):,} توکن\nپایان: {fmt_date(a['ends_at'])}",markup)
+          [{"text":"📈 نمودار زنده قیمت","callback_data":f"auction:chart:{a['id']}"},{"text":"👀 دنبال‌کردن","callback_data":f"auction:watch:{a['id']}"}],
+          [{"text":"💬 ثبت پیشنهاد","callback_data":f"auction:bid:{a['id']}"}]]}
+        caption=f"🔨 {a['title']}\\nقیمت شروع: {int(a['start_price']):,} توکن\\nبالاترین پیشنهاد: {int(a['current_price']):,} توکن\\nحداقل افزایش: {int(a['min_increment']):,} توکن\\nپایان: {fmt_date(a['ends_at'])}\\n\\n{(a.get('description') or '')[:500]}"
+        if a.get("photo_file_id"): send_photo(chat,a["photo_file_id"],caption,markup)
+        else: send(chat,caption,markup)
 
 def auction_chart_url(auction_id):
     auction=db("auctions",params={"id":f"eq.{auction_id}","select":"id,title,start_price,current_price,min_increment,ends_at,status","limit":"1"})
@@ -880,7 +934,8 @@ def admin_panel(chat):
         [{"text":"👥 مدیریت کاربران","callback_data":"admin:users"}],
         [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"}],
         [{"text":"📊 آمار ربات","callback_data":"admin:stats"}],
-        [{"text":"📦 مدیریت کانفیگ‌ها و موجودی","callback_data":"admin:stock"}]
+        [{"text":"📦 مدیریت کانفیگ‌ها و موجودی","callback_data":"admin:stock"}],
+        [{"text":"🔨 مدیریت مزایده‌ها","callback_data":"admin:auctions"}]
     ]}
     send(chat,"\\n".join(lines),markup)
 
@@ -1235,6 +1290,11 @@ def handle_message(message):
             begin_admin_login(chat); return
         begin_customer_access(chat); return
     if not text:
+        if message.get("photo") and state.get("auction_create_step")=="photo":
+            if not is_primary_admin(chat): send(chat,"⛔ فقط مدیر اصلی."); return
+            try: auction_create_finish(chat,message["photo"][-1].get("file_id"))
+            except Exception as exc: print(f"Auction creation failed: {exc}",flush=True); send(chat,"⚠️ ساخت مزایده ناموفق بود. migration دیتابیس را اجرا کن.")
+            return
         if message.get("photo") and state.get("wallet_topup_step")=="receipt":
             amount=int(state.get("wallet_topup_amount") or 0)
             photo_id=message["photo"][-1].get("file_id")
@@ -1311,6 +1371,43 @@ def handle_message(message):
                 admin_config_package_page(chat,volume)
             else: send(chat,"⛔ موردی برای ویرایش پیدا نشد.")
             return
+    if state.get("auction_create_step"):
+        step=state["auction_create_step"]
+        if text=="/cancel":
+            for k in list(state):
+                if k.startswith("auction_create_"): state.pop(k,None)
+            save_user_state(); send(chat,"ایجاد مزایده لغو شد."); return
+        if not is_primary_admin(chat):
+            for k in list(state):
+                if k.startswith("auction_create_"): state.pop(k,None)
+            save_user_state(); send(chat,"⛔ فقط مدیر اصلی مجاز است."); return
+        if step=="title":
+            if not 3<=len(text)<=120: send(chat,"عنوان باید ۳ تا ۱۲۰ نویسه باشد."); return
+            state["auction_create_title"]=text; state["auction_create_step"]="description"
+            send(chat,"توضیحات کالا را بفرست یا /skip."); save_user_state(); return
+        if step=="description":
+            if text!="/skip" and len(text)>1000: send(chat,"توضیحات حداکثر ۱۰۰۰ نویسه."); return
+            state["auction_create_description"]="" if text=="/skip" else text
+            state["auction_create_step"]="start_price"; send(chat,"قیمت پایه را به توکن وارد کن:"); save_user_state(); return
+        if step=="start_price":
+            v=text.replace(",","").replace("٬","").strip()
+            if not v.isdigit() or int(v)<=0: send(chat,"قیمت پایه باید عدد صحیح مثبت باشد."); return
+            state["auction_create_start_price"]=int(v); state["auction_create_step"]="increment"
+            send(chat,"حداقل افزایش هر پیشنهاد را وارد کن:"); save_user_state(); return
+        if step=="increment":
+            v=text.replace(",","").replace("٬","").strip()
+            if not v.isdigit() or int(v)<=0: send(chat,"حداقل افزایش باید عدد مثبت باشد."); return
+            state["auction_create_increment"]=int(v); state["auction_create_step"]="hours"
+            send(chat,"مدت مزایده به ساعت (۱ تا ۷۲۰):"); save_user_state(); return
+        if step=="hours":
+            if not text.isdigit() or not 1<=int(text)<=720: send(chat,"مدت باید ۱ تا ۷۲۰ ساعت باشد."); return
+            state["auction_create_hours"]=int(text); state["auction_create_step"]="photo"
+            send(chat,"عکس کالا را بفرست یا /skip. لغو: /cancel"); save_user_state(); return
+        if step=="photo" and text=="/skip":
+            try: auction_create_finish(chat)
+            except Exception as exc: print(f"Auction creation failed: {exc}",flush=True); send(chat,"⚠️ ساخت مزایده ناموفق بود. migration دیتابیس را اجرا کن.")
+            return
+        if step=="photo": send(chat,"عکس را بفرست یا /skip را وارد کن."); return
     if state.get("auction_bid_step")=="amount":
         if text=="/cancel":
             state.pop("auction_bid_step",None); state.pop("auction_bid_id",None); save_user_state()
@@ -1489,6 +1586,19 @@ def handle_callback(query):
             if not is_primary_admin(chat) and data not in ("admin:home", "admin:orders") and not data.startswith(("admin:approve:", "admin:reject:")):
                 answer_callback(query["id"], "این بخش فقط برای مدیر اصلی فعال است")
                 return
+            if data == "admin:auctions":
+                auction_admin_page(chat); answer_callback(query["id"],"مدیریت مزایده‌ها"); return
+            if data == "admin:auction:create":
+                auction_create_start(chat,user); answer_callback(query["id"],"فرم ایجاد مزایده"); return
+            if data.startswith("admin:auction:end:"):
+                aid=int(data.rsplit(":",1)[1])
+                db("auctions","PATCH",{"id":f"eq.{aid}","status":"eq.active"},{"ends_at":datetime.now(timezone.utc).isoformat()},"return=minimal")
+                auction_close_expired(); auction_admin_page(chat); answer_callback(query["id"],"مزایده پایان یافت"); return
+            if data.startswith("admin:auction:cancel:"):
+                aid=int(data.rsplit(":",1)[1])
+                changed=db("auctions","PATCH",{"id":f"eq.{aid}","status":"eq.active"},{"status":"cancelled","updated_at":datetime.now(timezone.utc).isoformat()},"return=representation")
+                if changed: send(changed[0]["seller_telegram_id"],f"❌ مزایده «{changed[0]['title']}» توسط مدیریت لغو شد.")
+                auction_admin_page(chat); answer_callback(query["id"],"مزایده لغو شد"); return
             if data == "admin:home":
                 admin_panel(chat); answer_callback(query["id"], "پنل مدیریت"); return
             if data == "admin:users":
