@@ -288,6 +288,8 @@ def perform_logout(chat):
     preserved = {key: state[key] for key in ("configs", "mtproto", "socks5") if key in state}
     state.clear()
     state.update(preserved)
+    # Require an explicit /start before any account view is available again.
+    state["bot_logged_out"] = True
     if tid == ADMIN_ID:
         # The primary admin is identified by Telegram ID, so /start reactivates this fixed admin identity.
         state["admin_main_logged_out"] = True
@@ -365,6 +367,13 @@ def fmt_date(value):
     except Exception: return str(value)
 
 def account(chat, user):
+    state = USER_STATE.get(str(chat), {})
+    if state.get("bot_logged_out", False):
+        send(chat, "🔒 از حساب خارج شده‌ای. برای فعال‌کردن دوباره نشست، دستور /start را بزن.", menu())
+        return
+    if str(chat) != str(user.get("id", "")):
+        send(chat, "🔒 برای حفظ حریم خصوصی، مشاهده حساب فقط در گفت‌وگوی خصوصی با ربات امکان‌پذیر است.", menu())
+        return
     if not db_ready():
         send(chat,"👤 ربات فعلاً بدون پایگاه داده اجرا می‌شود؛ ساخت حساب و نمایش اطلاعات حساب بعداً فعال می‌شود.",menu()); return
     p = profile_for(user)
@@ -781,7 +790,9 @@ def handle_message(message):
     if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage","/setsupport","/setwalletcard","/topups")):
         admin_command(chat,text); return
     if text=="/start":
-        USER_STATE.setdefault(str(chat), {}).pop("admin_main_logged_out", None)
+        start_state = USER_STATE.setdefault(str(chat), {})
+        start_state.pop("admin_main_logged_out", None)
+        start_state.pop("bot_logged_out", None)
         save_user_state()
         if db_ready():
             profile_for(user)
