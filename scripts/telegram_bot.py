@@ -166,7 +166,17 @@ def customer_registration_message(chat,text,message_id=None):
         expiry=datetime.fromtimestamp(time.time()+8*60*60,timezone.utc).isoformat()
         db("customer_sessions","POST",payload={"telegram_id":str(chat),"expires_at":expiry},prefer="resolution=merge-duplicates,return=minimal")
         USER_STATE.setdefault(str(chat),{}).pop("bot_logged_out",None); save_user_state()
-        send(chat,"✅ حساب مشتری ساخته شد و وارد شدی. سوابق قبلی، خریدها و کیف پول متصل به همین تلگرام حفظ شده‌اند.",menu())
+        # Send a one-time celebration sticker after successful first-time registration.
+        # Configure WELCOME_STICKER_FILE_ID with a Telegram sticker file_id in the host environment.
+        sticker_id = os.environ.get("WELCOME_STICKER_FILE_ID", "").strip()
+        if sticker_id:
+            try:
+                api("sendSticker", {"chat_id":chat, "sticker":sticker_id})
+            except Exception as sticker_exc:
+                print(f"Welcome sticker failed: {type(sticker_exc).__name__}: {sticker_exc}", flush=True)
+                send(chat,"🎉🎊 ثبت‌نامت با موفقیت انجام شد! به خانواده AFSHIN خوش اومدی 🥳",menu())
+        else:
+            send(chat,"🎉🎊 ثبت‌نامت با موفقیت انجام شد! به خانواده AFSHIN خوش اومدی 🥳\n\nبرای فعال‌کردن استیکر جشن، مدیر باید شناسه استیکر را در تنظیمات ربات ثبت کند.",menu())
         send_role_menu(chat)
     except Exception as exc:
         print(f"Customer registration failed: {type(exc).__name__}: {exc}",flush=True)
