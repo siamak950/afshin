@@ -616,15 +616,23 @@ def chance_submit_bet(chat,text):
 
 def menu():
     return {"keyboard":[
-        [{"text":"👤 حساب کاربری من"},{"text":"💰 کیف پول"}],
-        [{"text":"🛒 فروشگاه"},{"text":"🛍 بازار اکانت‌ها"}],
-        [{"text":"🔨 مزایده‌ها"},{"text":"🎲 بازار شانس"}],\n        [{"text":"📦 خریدهای من"},{"text":"🛍 بازار اکانت‌ها"}],
-        [{"text":"📡 اشتراک‌های فعال"},{"text":"🔄 تعویض کانفیگ"}],
-        [{"text":"📥 دریافت کانفیگ"},{"text":"🛰 پروکسی تلگرام"}],
-        [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}],
-        [{"text":"🔐 ورود مدیران"}],
-        [{"text":"🚪 خروج از حساب کاربری"}]
+        [{"text":"🔐 ورود / ثبت‌نام مشتری"},{"text":"🛡 ورود مدیر"}],
+        [{"text":"🌐 بخش اینترنت"}],
+        [{"text":"🎯 شرط‌بندی"}],
+        [{"text":"🏷 مناقصه‌ها"}],
+        [{"text":"🚪 خروج از حساب"}]
     ],"resize_keyboard":True,"is_persistent":True}
+
+def internet_menu(chat):
+    markup={"keyboard":[
+        [{"text":"🛒 فروش بسته‌های اینترنتی"},{"text":"📥 دریافت کانفیگ رایگان"}],
+        [{"text":"🛰 دریافت پروکسی رایگان"},{"text":"👤 حساب کاربری من"}],
+        [{"text":"💰 کیف پول"},{"text":"📦 خریدهای من"}],
+        [{"text":"📡 اشتراک‌های فعال"},{"text":"🔄 تعویض کانفیگ"}],
+        [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}],
+        [{"text":"🔙 بازگشت به منوی اصلی"}]
+    ],"resize_keyboard":True,"is_persistent":True}
+    send(chat,"🌐 بخش اینترنت\nفروش بسته‌ها، دریافت کانفیگ و پروکسی و مدیریت اشتراک‌ها:",markup)
 
 def profile_for(user):
     tid = str(user["id"])
@@ -1624,8 +1632,11 @@ def handle_message(message):
         return
     if admin_registration_message(chat, text, message.get("message_id")):
         return
-    if text == "🔐 ورود مدیران":
+    if text in ("🔐 ورود مدیران","🛡 ورود مدیر"):
         begin_admin_login(chat)
+        return
+    if text in ("🔐 ورود / ثبت‌نام مشتری","🔐 ورود یا ثبت‌نام"):
+        begin_customer_access(chat)
         return
     if is_user_blocked(user.get("id")):
         send(chat,"⛔ دسترسی شما به ربات توسط مدیریت غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیر.")
@@ -1637,17 +1648,19 @@ def handle_message(message):
         admin_command(chat,text); return
     # Create or refresh a profile only when the database is configured.
     if db_ready(): profile_for(user)
-    known_actions = {"👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","🎲 بازار شانس","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
+    known_actions = {"🌐 بخش اینترنت","🎯 شرط‌بندی","🏷 مناقصه‌ها","🔙 بازگشت به منوی اصلی","🛒 فروش بسته‌های اینترنتی","👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","🎲 بازار شانس","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
     log_event(user, "message", {"label": text if text in known_actions else "پیام متنی"})
     normalized=text.lower()
-    if normalized in ("📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
-    elif normalized in ("🛰 پروکسی تلگرام","/proxies","/proxy"): proxy_menu(chat)
+    if normalized in ("🌐 بخش اینترنت",): internet_menu(chat)
+    elif normalized in ("🔙 بازگشت به منوی اصلی",): send(chat,"منوی اصلی:",menu())
+    elif normalized in ("📥 دریافت کانفیگ رایگان","📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
+    elif normalized in ("🛰 دریافت پروکسی رایگان","🛰 پروکسی تلگرام","/proxies","/proxy"): proxy_menu(chat)
     elif normalized in ("👤 حساب کاربری من","/me","/account"): account(chat,user)
     elif normalized in ("💰 کیف پول","/wallet"): wallet_page(chat,user)
     elif normalized in ("🔄 تعویض کانفیگ","/changeconfig"): config_change_start(chat,user)
-    elif normalized in ("🛒 فروشگاه","/shop"): shop(chat)
+    elif normalized in ("🛒 فروش بسته‌های اینترنتی","🛒 فروشگاه","/shop"): shop(chat)
     elif normalized in ("🛍 بازار اکانت‌ها","/market"): digital_market(chat)
-    elif normalized in ("🔨 مزایده‌ها","/auctions"): auction_list(chat)\n    elif normalized in ("🎲 بازار شانس","/chance"): chance_home(chat,user)
+    elif normalized in ("🏷 مناقصه‌ها","🔨 مزایده‌ها","/auctions"): auction_list(chat)\n    elif normalized in ("🎯 شرط‌بندی","🎲 بازار شانس","/chance"): chance_home(chat,user)
     elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
     elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
     elif normalized in ("📊 حجم و زمان باقی‌مانده","/usage"): subscriptions(chat,user)
