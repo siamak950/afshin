@@ -1171,7 +1171,8 @@ def admin_panel(chat):
         [{"text":"📦 کانفیگ‌ها و موجودی","callback_data":"admin:stock"},{"text":"🔨 مزایده‌ها","callback_data":"admin:auctions"}],
         [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"},{"text":"📊 آمار ربات","callback_data":"admin:stats"}],
         [{"text":"💰 درخواست‌های شارژ کیف پول","callback_data":"admin:topups"}],
-        [{"text":"🛍 مدیریت بازار اکانت‌ها","callback_data":"admin:market"}],\n        [{"text":"🎯 مدیریت شرط‌بندی و امتیازها","callback_data":"admin:chance"}],
+        [{"text":"🛍 مدیریت بازار اکانت‌ها","callback_data":"admin:market"}],
+        [{"text":"🎯 مدیریت شرط‌بندی و امتیازها","callback_data":"admin:chance"}],
         [{"text":"🧩 راهنمای مدیریت همه بخش‌ها","callback_data":"admin:guide"}]
     ]}
     send(chat,"\n".join(lines),markup)
