@@ -574,7 +574,7 @@ def chance_admin_player_start(chat):
     state=USER_STATE.setdefault(str(chat),{})
     state["chance_admin_step"]="player"
     save_user_state()
-    send(chat,"شناسه تلگرام بازیکن و مقدار تغییر امتیاز را با | جدا کن.\nمثال افزایش: 123456|50\nمثال کاهش: 123456|-20\nبرای لغو /cancel را بفرست.")
+    send(chat,"شناسه تلگرام بازیکن و مقدار تغییر امتیاز را با | جدا کن.\nمثال افزایش: 123456|50\nمثال کاهش: 123456|-20\nبرای مشاهده موجودی 123456|0 وارد کن.\nبرای لغو /cancel را بفرست.")
 
 def chance_group_menu(chat):
     caps=[2,4,10,20,50,100]
@@ -1567,6 +1567,12 @@ def handle_message(message):
                 parts=text.split("|",1)
                 if len(parts)!=2 or not parts[0].strip(): raise ValueError("format")
                 tid=parts[0].strip(); delta=int(parts[1].replace(",","").replace("٬","").strip())
+                if delta==0:
+                    current=db("chance_game_wallets",params={"telegram_id":f"eq.{tid}","select":"points","limit":"1"})
+                    balance=int(current[0].get("points") or 0) if current else 0
+                    state.pop("chance_admin_step",None); save_user_state()
+                    send(chat,f"👤 بازیکن {tid}\nموجودی امتیاز بازی: {balance:,}")
+                    chance_admin_panel(chat); return
                 result=db_rpc("chance_admin_adjust_points",{"p_telegram_id":tid,"p_delta":delta,"p_admin_telegram_id":str(chat),"p_reason":"تغییر امتیاز از پنل مدیریت"})
                 if not result.get("ok"): send(chat,"⛔ "+str(result.get("error","تغییر امتیاز انجام نشد"))); return
                 state.pop("chance_admin_step",None); save_user_state()
