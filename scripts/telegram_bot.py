@@ -2086,7 +2086,7 @@ def handle_callback(query):
                 answer_callback(query["id"],"منتظر مبلغ جدید"); return
             if data.startswith("admin:chance:rooms:"):
                 status=data.rsplit(":",1)[1]
-                if status not in ("waiting","matched","settled"): answer_callback(query["id],"وضعیت نامعتبر"); return
+                if status not in ("waiting","matched","settled"): answer_callback(query["id"],"وضعیت نامعتبر"); return
                 chance_admin_rooms(chat,status); answer_callback(query["id"],"فهرست مسابقات"); return
             if data == "admin:chance:player":
                 chance_admin_player_start(chat); answer_callback(query["id"],"شناسه بازیکن را وارد کن"); return
