@@ -963,6 +963,10 @@ def handle_callback(query):
             begin_admin_registration(chat)
             answer_callback(query["id"], "فرم ثبت‌نام باز شد")
             return
+        if not customer_authenticated(chat):
+            answer_callback(query["id"], "ابتدا وارد حساب مشتری شو")
+            begin_customer_access(chat)
+            return
         if data == "wallet:topup":
             wallet_topup_start(chat)
             answer_callback(query["id"], "مبلغ شارژ را وارد کن")
