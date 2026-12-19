@@ -1105,11 +1105,11 @@ def digital_market(chat, category=None):
         markup["inline_keyboard"].append([{"text":"➕ درخواست ثبت محصول","callback_data":"market:sell"}])
         send(chat,"🛍 بخش فروش\n━━━━━━━━━━━━━━\n🤖 خرید و فروش اشتراک‌ها و حساب‌های پرمیوم هوش مصنوعی\n📱 خرید و فروش شماره‌های مجازی\n\nآگهی‌ها پس از بررسی مدیر نمایش داده می‌شوند. فقط اشتراک یا حسابی را عرضه کن که انتقال آن طبق قوانین ارائه‌دهنده مجاز باشد؛ اطلاعات ورود شخصی یا حساب‌های غیرقابل‌انتقال پذیرفته نیست.",markup)
         return
-    rows=db("digital_market_listings",params={"category":f"eq.{category}","status":"eq.active","select":"id,title,description,price_tokens,duration_label","order":"created_at.desc","limit":"20"})
+    rows=db("digital_market_listings",params={"category":f"eq.{category}","status":"eq.active","select":"id,title,description,price_toman,duration_label","order":"created_at.desc","limit":"20"})
     if not rows:
         send(chat,f"{categories[category]}\n\nفعلاً محصول تأییدشده‌ای در این دسته وجود ندارد.",{"inline_keyboard":[[{"text":"⬅️ بازگشت به بازار","callback_data":"market:home"}]]}); return
     for row in rows:
-        body=f"🛍 {row['title']}\nقیمت: {int(row['price_tokens']):,} توکن\nاعتبار: {row.get('duration_label') or 'طبق توضیحات'}\n\n{(row.get('description') or '')[:700]}"
+        body=f"🛍 {row['title']}\nقیمت: {int(row.get('price_toman') or 0):,} تومان\nاعتبار: {row.get('duration_label') or 'طبق توضیحات'}\n\n{(row.get('description') or '')[:700]}"
         send(chat,body,{"inline_keyboard":[[{"text":"🛒 درخواست خرید","callback_data":f"market:buy:{row['id']}"}]]})
 
 
@@ -2270,7 +2270,7 @@ def handle_callback(query):
                     send(chat,body,{"inline_keyboard":buttons})
                 answer_callback(query["id"],"سفارش‌های بازار"); return
             if data.startswith("admin:marketorder:"):
-                _,_,_,action,raw_id=data.split(":"); oid=int(raw_id)
+                _,_,action,raw_id=data.split(":"); oid=int(raw_id)
                 moves={"approve":("awaiting_admin","paid"),"reject":("awaiting_admin","rejected"),"deliver":("paid","delivering"),"complete":("delivering","completed")}
                 if action not in moves: answer_callback(query["id"],"عملیات نامعتبر"); return
                 before,after=moves[action]
@@ -2289,7 +2289,7 @@ def handle_callback(query):
                 else: send(chat,"سفارش قبلاً بررسی شده یا وجود ندارد.")
                 answer_callback(query["id"],"انجام شد"); return
             if data == "admin:market":
-                rows=db("digital_market_listings",params={"status":"in.(pending,active,paused,sold,rejected)","select":"id,title,category,price_tokens,status,seller_telegram_id","order":"created_at.desc","limit":"30"})
+                rows=db("digital_market_listings",params={"status":"in.(pending,active,paused,sold,rejected)","select":"id,title,category,price_toman,status,seller_telegram_id","order":"created_at.desc","limit":"30"})
                 if not rows:
                     send(chat,"🛍 بازار اکانت‌ها: هنوز آگهی‌ای ثبت نشده است.",{"inline_keyboard":[[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
                 else:
@@ -2298,7 +2298,7 @@ def handle_callback(query):
                         markup={"inline_keyboard":[]}
                         if item.get("status")=="pending":
                             markup["inline_keyboard"]=[[{"text":"✅ تأیید و انتشار","callback_data":f"admin:market:approve:{item['id']}"},{"text":"❌ رد آگهی","callback_data":f"admin:market:reject:{item['id']}"}]]
-                        send(chat,f"🛍 آگهی #{item['id']} | {item.get('title')}\\nدسته: {item.get('category')} | قیمت: {item.get('price_tokens')} توکن\\nفروشنده: {item.get('seller_telegram_id')} | وضعیت: {label}",markup)
+                        send(chat,f"🛍 آگهی #{item['id']} | {item.get('title')}\\nدسته: {item.get('category')} | قیمت: {int(item.get('price_toman') or 0):,} تومان\\nفروشنده: {item.get('seller_telegram_id')} | وضعیت: {label}",markup)
                 answer_callback(query["id"],"فهرست آگهی‌های بازار"); return
             if data.startswith("admin:market:approve:") or data.startswith("admin:market:reject:"):
                 action,listing_id=data.split(":")[2],int(data.rsplit(":",1)[1])
