@@ -50,3 +50,14 @@ This branch adds the additive database foundation for the requested Pro features
 - Apply `supabase/auction_chart_migration.sql` before using auction browsing or bids.
 - Bid placement is not payment: wallet escrow, winner settlement, cancellation/refunds and seller onboarding must be implemented before real-money/token settlement.
 - Create auction rows as approved active listings only after seller and item checks. This initial UI does not yet include auction creation/moderation screens.
+
+
+## Auction management (initial admin-controlled release)
+
+- Primary-admin-only auction creation wizard: title, description, starting price, minimum bid increment, duration (1-720 hours), and optional Telegram photo.
+- Active auction listings show the current price, end time, description, and optional photo.
+- Admin controls to end or cancel an active auction.
+- Expired auctions are closed during bot polling; the highest bidder and seller are notified. Ties at the same amount are resolved by the earliest recorded bid.
+- Per-auction bid history and chart, plus watcher notifications after successful bids.
+- Bids are commitments only. Wallet debit, escrow, refunds, and automatic seller payout are not implemented; settlement must be coordinated outside the bot until a secure escrow workflow is added.
+- Apply supabase/auction_chart_migration.sql first, then supabase/auction_management_migration.sql.
