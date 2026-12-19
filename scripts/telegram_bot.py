@@ -546,6 +546,7 @@ def chance_admin_panel(chat):
         [{"text":f"▶️ مسابقات در حال اجرا ({len(running)})","callback_data":"admin:chance:rooms:matched"}],
         [{"text":f"🏁 برندگان و بازندگان ({len(finished)})","callback_data":"admin:chance:rooms:settled"}],
         [{"text":"👤 مشاهده/ویرایش امتیاز بازیکن","callback_data":"admin:chance:player"}],
+        [{"text":"📋 فهرست بازیکنان و موجودی","callback_data":"admin:chance:players"}],
         [{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]
       ]})
 
@@ -575,6 +576,31 @@ def chance_admin_player_start(chat):
     state["chance_admin_step"]="player"
     save_user_state()
     send(chat,"شناسه تلگرام بازیکن و مقدار تغییر امتیاز را با | جدا کن.\nمثال افزایش: 123456|50\nمثال کاهش: 123456|-20\nبرای مشاهده موجودی 123456|0 وارد کن.\nبرای لغو /cancel را بفرست.")
+ 
+def chance_admin_players(chat):
+    rows=db("chance_game_wallets",params={"select":"telegram_id,points","order":"points.desc","limit":"30"})
+    if not rows:
+        send(chat,"👥 هنوز کیف پول بازی برای بازیکنی ساخته نشده است.",{"inline_keyboard":[[{"text":"⬅️ مدیریت بازی شانس","callback_data":"admin:chance"}]]})
+        return
+    keyboard=[]
+    lines=["👥 بازیکنان و موجودی امتیاز بازی","━━━━━━━━━━━━━━"]
+    for row in rows:
+        tid=str(row.get("telegram_id") or "")
+        points=int(row.get("points") or 0)
+        lines.append(f"• {tid} | {points:,} سکه")
+        if tid.isdigit():
+            keyboard.append([{"text":f"👤 {tid} | {points:,}","callback_data":f"admin:chance:player:{tid}"}])
+    keyboard.append([{"text":"⬅️ مدیریت بازی شانس","callback_data":"admin:chance"}])
+    send(chat,"\n".join(lines),{"inline_keyboard":keyboard})
+
+def chance_admin_player_history(chat,tid):
+    rows=db("chance_admin_point_adjustments",params={"telegram_id":f"eq.{tid}","select":"delta_points,balance_after,admin_telegram_id,reason,created_at","order":"created_at.desc","limit":"10"})
+    lines=[f"📜 گردش امتیاز بازیکن {tid}","━━━━━━━━━━━━━━"]
+    if not rows: lines.append("سابقه‌ای برای تغییر دستی امتیاز ثبت نشده است.")
+    for row in rows:
+        delta=int(row.get("delta_points") or 0)
+        lines.append(f"• {'+' if delta>0 else ''}{delta:,} | موجودی: {int(row.get('balance_after') or 0):,}\nمدیر: {row.get('admin_telegram_id')} | {fmt_date(row.get('created_at'))}")
+    send(chat,"\n".join(lines),{"inline_keyboard":[[{"text":"✏️ تغییر موجودی","callback_data":f"admin:chance:player:{tid}"}],[{"text":"⬅️ فهرست بازیکنان","callback_data":"admin:chance:players"}]]})
 
 def chance_group_menu(chat):
     caps=[2,4,10,20,50,100]
@@ -1563,6 +1589,18 @@ def handle_message(message):
                 state.pop("chance_admin_step",None); save_user_state()
                 send(chat,f"✅ مبلغ ورود مسابقات گروهی روی {value:,} امتیاز تنظیم شد.")
                 chance_admin_panel(chat); return
+            if step=="player_delta":
+                tid=str(state.get("chance_admin_target") or "")
+                delta=int(text.replace(",","").replace("٬","").strip())
+                if not tid.isdigit() or delta==0 or abs(delta)>1000000: raise ValueError("range")
+                result=db_rpc("chance_admin_adjust_points",{"p_telegram_id":tid,"p_delta":delta,"p_admin_telegram_id":str(chat),"p_reason":"تغییر امتیاز از پنل مدیریت"})
+                if not result.get("ok"): send(chat,"⛔ "+str(result.get("error","تغییر امتیاز انجام نشد"))); return
+                state.pop("chance_admin_step",None); state.pop("chance_admin_target",None); save_user_state()
+                points=int(result.get("points") or 0)
+                send(chat,f"✅ موجودی بازیکن {tid} به‌روزرسانی شد.\nتغییر: {delta:+,}\nموجودی جدید: {points:,} امتیاز")
+                try: send(tid,f"ℹ️ امتیاز بازی شما توسط مدیر تغییر کرد. موجودی جدید: {points:,}")
+                except Exception: pass
+                chance_admin_player_history(chat,tid); return
             if step=="player":
                 parts=text.split("|",1)
                 if len(parts)!=2 or not parts[0].strip(): raise ValueError("format")
@@ -1918,6 +1956,21 @@ def handle_callback(query):
                 chance_admin_rooms(chat,status); answer_callback(query["id"],"فهرست مسابقات"); return
             if data == "admin:chance:player":
                 chance_admin_player_start(chat); answer_callback(query["id"],"شناسه بازیکن را وارد کن"); return
+            if data == "admin:chance:players":
+                chance_admin_players(chat); answer_callback(query["id"],"فهرست بازیکنان"); return
+            if data.startswith("admin:chance:player:"):
+                tid=data.rsplit(":",1)[1]
+                if not tid.isdigit(): answer_callback(query["id"],"شناسه نامعتبر"); return
+                current=db("chance_game_wallets",params={"telegram_id":f"eq.{tid}","select":"points","limit":"1"})
+                balance=int(current[0].get("points") or 0) if current else 0
+                state=USER_STATE.setdefault(str(chat),{}); state["chance_admin_step"]="player_delta"; state["chance_admin_target"]=tid; save_user_state()
+                send(chat,f"👤 بازیکن {tid}\nموجودی فعلی: {balance:,} امتیاز\n\nمقدار تغییر را وارد کن. برای افزایش عدد مثبت و برای کاهش عدد منفی بفرست. مثال: 50 یا -20\nبرای مشاهده گردش امتیاز، دکمه زیر را بزن.\nبرای لغو /cancel")
+                send(chat,"گردش تغییرات:",{"inline_keyboard":[[{"text":"📜 تاریخچه امتیاز","callback_data":f"admin:chance:history:{tid}"}]]})
+                answer_callback(query["id"],"منتظر مقدار تغییر"); return
+            if data.startswith("admin:chance:history:"):
+                tid=data.rsplit(":",1)[1]
+                if not tid.isdigit(): answer_callback(query["id"],"شناسه نامعتبر"); return
+                chance_admin_player_history(chat,tid); answer_callback(query["id"],"تاریخچه امتیاز"); return
             if data == "admin:topups":
                 admin_command(chat,"/topups"); answer_callback(query["id"],"درخواست‌های شارژ"); return
             if data == "admin:market":
