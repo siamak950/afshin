@@ -1571,7 +1571,11 @@ def admin_config_delete(chat, kind, item_id):
 def admin_settings_page(chat):
     rows=db("bot_settings",params={"key":"eq.support_username","select":"value","limit":"1"})
     support=rows[0].get("value") if rows else "@tootayana"
-    send(chat,f"⚙️ تنظیمات ربات\n━━━━━━━━━━━━━━\nپشتیبانی فعلی: {support}\n\nبرای تغییر آیدی پشتیبانی، دستور زیر را بفرست:\n/setsupport @username\n\nبرای مدیریت محصولات و موجودی:\n/addproduct و /addstock\nمشاهده موجودی تفکیکی: /stock\n\nبرای مشاهده آمار: /stats",{"inline_keyboard":[[{"text":"📦 موجودی بسته‌ها","callback_data":"admin:stock"}],[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
+    market_rows=db("bot_settings",params={"key":"eq.market_card_number","select":"value","limit":"1"})
+    market_card=market_rows[0].get("value") if market_rows else "ثبت نشده"
+    wallet_rows=db("bot_settings",params={"key":"eq.wallet_card","select":"value","limit":"1"})
+    wallet_card=wallet_rows[0].get("value") if wallet_rows else "ثبت نشده"
+    send(chat,f"⚙️ تنظیمات ربات\n━━━━━━━━━━━━━━\nپشتیبانی فعلی: {support}\n\n💳 شماره کارت بخش فروش: {market_card}\nبرای تغییر شماره کارت فروش، دستور زیر را بفرست:\n/setmarketcard 1234567890123456\n\n💰 شماره کارت شارژ کیف پول: {wallet_card}\nبرای تغییر شماره کارت شارژ کیف پول:\n/setwalletcard شماره_کارت\n\nبرای تغییر آیدی پشتیبانی:\n/setsupport @username\n\nمدیریت محصولات و موجودی: /addproduct و /addstock\nمشاهده موجودی تفکیکی: /stock\nمشاهده آمار: /stats",{"inline_keyboard":[[{"text":"📦 موجودی بسته‌ها","callback_data":"admin:stock"}],[{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]]})
 
 def is_user_blocked(tid):
     if not db_ready() or str(tid)==ADMIN_ID:
