@@ -579,7 +579,7 @@ def football_league_matches(chat, league_id):
     lines=[f"🏆 {football_fa_league(rows[0].get('league_name'))} · {rows[0].get('league_country') or ''}","━━━━━━━━━━━━━━","بازی‌های دو روز آینده؛ زمان‌ها به UTC هستند:"]
     keyboard=[]
     for r in rows[:25]:
-        lines.append(f"\n⚽ {football_fa_name(r['home_name'])} - {football_fa_name(r['away_name'])}}\n🕒 {fmt_date(r.get('kickoff_at'))}")
+        lines.append(f"\n⚽ {football_fa_name(r['home_name'])} - {football_fa_name(r['away_name'])}\n🕒 {fmt_date(r.get('kickoff_at'))}")
         keyboard.append([{"text":f"⚽ {football_fa_name(r['home_name'])[:15]} - {football_fa_name(r['away_name'])[:15]}","callback_data":f"football:match:{int(r['fixture_id'])}"}])
     keyboard += [[{"text":"🔍 جست‌وجوی لیگ دیگر","callback_data":"football:search"}],[{"text":"⬅️ فوتبال","callback_data":"football:home"}]]
     send(chat,"\n".join(lines),{"inline_keyboard":keyboard})
