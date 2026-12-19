@@ -819,6 +819,9 @@ def handle_message(message):
     user=message.get("from",{})
     text=(message.get("text") or "").strip()
     state=USER_STATE.setdefault(str(chat),{})
+    if str(chat) != str(user.get("id","")):
+        send(chat,"🔒 برای امنیت حساب و رمز عبور، ربات را در گفت‌وگوی خصوصی باز کن.")
+        return
     # Logout must take priority over unfinished login/registration forms.
     if text in ("🚪 خروج از حساب کاربری", "/logout"):
         perform_logout(chat)
@@ -923,6 +926,9 @@ def handle_callback(query):
     chat=str(msg.get("chat",{}).get("id",""))
     user=query.get("from",{})
     try:
+        if data in ("customer:register","customer:login","customer:account") and str(chat) != str(user.get("id","")):
+            answer_callback(query["id"],"این بخش فقط در گفت‌وگوی خصوصی فعال است")
+            return
         if data in ("account:logout", "admin:logout"):
             perform_logout(chat)
             answer_callback(query["id"], "از نشست ربات خارج شدی")
