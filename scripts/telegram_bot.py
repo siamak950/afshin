@@ -887,9 +887,50 @@ def chance_submit_bet(chat,text):
         send(chat,"⚠️ ثبت پیش‌بینی ناموفق بود. ممکن است دور تمام شده باشد یا migration اجرا نشده باشد.")
     return True
 
+
+def ai_chat_start(chat):
+    state=USER_STATE.setdefault(str(chat),{})
+    state["ai_chat_active"]=True
+    state["ai_chat_history"]=[]
+    save_user_state()
+    send(chat,"🤖 گفت‌وگو با هوش مصنوعی فعال شد!\\nسؤالت را بفرست تا پاسخ بدهم. برای پایان /end و برای شروع دوباره /newchat را بزن.")
+
+def ai_chat_reply(chat, prompt):
+    key=os.environ.get("OPENAI_API_KEY","").strip()
+    if not key:
+        send(chat,"⚠️ سرویس هوش مصنوعی هنوز به کلید API متصل نشده است. مدیر باید Secret با نام OPENAI_API_KEY را در GitHub ثبت کند.")
+        return
+    state=USER_STATE.setdefault(str(chat),{})
+    history=state.setdefault("ai_chat_history",[])
+    history.append({"role":"user","content":prompt[:3500]})
+    history=history[-12:]
+    payload={
+        "model":os.environ.get("OPENAI_MODEL","gpt-4o-mini").strip() or "gpt-4o-mini",
+        "messages":[
+            {"role":"system","content":"تو دستیار هوشمند ربات افشین هستی. همیشه فارسی روان و دوستانه پاسخ بده، مگر کاربر زبان دیگری بخواهد. پاسخ‌ها دقیق، کاربردی و نسبتاً مختصر باشند. اگر درباره خدمات یا قیمت‌های جاری ربات اطلاعات قطعی نداری، حدس نزن و کاربر را به پشتیبانی راهنمایی کن. هرگز رمز عبور، کد یک‌بارمصرف یا اطلاعات حساس بانکی درخواست نکن. ادعا نکن به حساب یا اطلاعات خصوصی کاربر دسترسی داری."}
+        ]+history
+    }
+    try:
+        api("sendChatAction",{"chat_id":chat,"action":"typing"})
+        result=http_json("https://api.openai.com/v1/chat/completions",payload,
+            {"Authorization":"Bearer "+key,"Content-Type":"application/json"},method="POST",timeout=55)
+        answer=result.get("choices",[{}])[0].get("message",{}).get("content","").strip()
+        if not answer: raise RuntimeError("AI returned an empty answer")
+        history.append({"role":"assistant","content":answer})
+        state["ai_chat_history"]=history[-12:]
+        save_user_state()
+        send(chat,answer,{"keyboard":[[{"text":"🔚 پایان چت هوش مصنوعی"},{"text":"🆕 گفت‌وگوی جدید"}],[{"text":"🔙 بازگشت به منوی اصلی"}]],"resize_keyboard":True})
+    except Exception as exc:
+        history.pop()
+        state["ai_chat_history"]=history
+        save_user_state()
+        print("AI chat request failed: {}: {}".format(type(exc).__name__,exc),flush=True)
+        send(chat,"⚠️ فعلاً پاسخ هوش مصنوعی دریافت نشد. کمی بعد دوباره تلاش کن.")
+
 def menu():
     return {"keyboard":[
         [{"text":"🔐 ورود / ثبت‌نام مشتری"},{"text":"🛡 ورود مدیر"}],
+        [{"text":"🤖 چت با هوش مصنوعی"}],
         [{"text":"🌐 بخش اینترنت"}],
         [{"text":"🎯 شرط‌بندی"}],
         [{"text":"🛍 بخش فروش"}],
@@ -1747,6 +1788,17 @@ def handle_message(message):
         else:
             send(chat,"🌟 به Afshin VPN Manager خوش آمدی! برای ادامه وارد حساب شو یا حساب مشتری بساز.",menu()); begin_customer_access(chat)
         return
+    if state.get("ai_chat_active"):
+        if text in ("/end","🔚 پایان چت هوش مصنوعی","🔙 بازگشت به منوی اصلی"):
+            state["ai_chat_active"]=False; state["ai_chat_history"]=[]; save_user_state()
+            send(chat,"گفت‌وگوی هوش مصنوعی پایان یافت.",menu()); return
+        if text in ("/newchat","🆕 گفت‌وگوی جدید"):
+            state["ai_chat_history"]=[]; save_user_state()
+            send(chat,"🆕 گفت‌وگوی تازه شروع شد. سؤالت را بفرست."); return
+        if text:
+            ai_chat_reply(chat,text); return
+    if text in ("🤖 چت با هوش مصنوعی","/ai"):
+        ai_chat_start(chat); return
     if state.get("market_order_receipt_listing_id"):
         if text=="/cancel":
             state.pop("market_order_receipt_listing_id",None); save_user_state(); send(chat,"ثبت سفارش لغو شد."); return
@@ -2024,7 +2076,8 @@ def handle_message(message):
     known_actions = {"🌐 بخش اینترنت","🎯 شرط‌بندی","🏷 مناقصه‌ها","🔙 بازگشت به منوی اصلی","🛒 فروش بسته‌های اینترنتی","👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","🎲 بازار شانس","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
     log_event(user, "message", {"label": text if text in known_actions else "پیام متنی"})
     normalized=text.lower()
-    if normalized in ("🌐 بخش اینترنت",): internet_menu(chat)
+    if normalized in ("🤖 چت با هوش مصنوعی","/ai"): ai_chat_start(chat)
+    elif normalized in ("🌐 بخش اینترنت",): internet_menu(chat)
     elif normalized in ("🔙 بازگشت به منوی اصلی",): send(chat,"منوی اصلی:",menu())
     elif normalized in ("📥 دریافت کانفیگ رایگان","📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
     elif normalized in ("🛰 دریافت پروکسی رایگان","🛰 پروکسی تلگرام","/proxies","/proxy"): proxy_menu(chat)
@@ -2088,6 +2141,8 @@ def handle_callback(query):
             begin_admin_registration(chat)
             answer_callback(query["id"], "فرم ثبت‌نام باز شد")
             return
+        if data=="ai:chat":
+            ai_chat_start(chat); answer_callback(query["id"],"چت هوش مصنوعی فعال شد"); return
         if not customer_authenticated(chat):
             answer_callback(query["id"], "ابتدا وارد حساب مشتری شو")
             begin_customer_access(chat)
