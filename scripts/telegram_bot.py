@@ -836,6 +836,8 @@ def handle_message(message):
         return
     if customer_login_message(chat,text,message.get("message_id")): return
     if customer_registration_message(chat,text,message.get("message_id")): return
+    if admin_login_message(chat,text,message.get("message_id")): return
+    if admin_registration_message(chat,text,message.get("message_id")): return
     if not is_primary_admin(chat) and not is_admin(chat) and not customer_authenticated(chat):
         if text == "🔐 ورود مدیران":
             begin_admin_login(chat); return
