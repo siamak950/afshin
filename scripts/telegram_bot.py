@@ -437,11 +437,120 @@ def send_role_menu(chat):
         print(f"Role menu image failed: {type(exc).__name__}: {exc}", flush=True)
         send(chat, caption, markup)
 
+
+# ---------------- Free-play chance game ----------------
+CHANCE_BUCKETS = [
+    "🔻 افت شدید (۴٪ یا بیشتر)", "📉 افت ملایم (۱٪ تا ۴٪)",
+    "➖ تقریباً بدون تغییر (±۱٪)", "📈 رشد ملایم (۱٪ تا ۴٪)", "🚀 رشد شدید (۴٪ یا بیشتر)"
+]
+CHANCE_SPARK = "▁▂▃▄▅▆▇█"
+
+def chance_create_round():
+    if not db_ready(): raise RuntimeError("Supabase is not configured")
+    now=datetime.now(timezone.utc)
+    seed=secrets.token_bytes(32)
+    start=1000.0
+    path=[round(start,4)]
+    price=start
+    for step in range(1,61):
+        digest=hmac.new(seed,str(step).encode("ascii"),hashlib.sha256).digest()
+        move=(int.from_bytes(digest[:4],"big")/4294967295.0)*0.03-0.015
+        if digest[4] < 8:
+            move += (0.055 if digest[5] & 1 else -0.055)
+        price=max(100.0,min(5000.0,price*(1.0+move)))
+        path.append(round(price,4))
+    payload={"starts_at":now.isoformat(),"ends_at":(now+__import__("datetime").timedelta(seconds=60)).isoformat(),
+      "start_price":start,"price_path":path,"seed_hash":hashlib.sha256(seed).hexdigest(),"status":"active"}
+    try:
+        rows=db("chance_game_rounds","POST",payload=payload,prefer="return=representation")
+        return rows[0]
+    except Exception:
+        active=db("chance_game_rounds",params={"status":"eq.active","select":"*","limit":"1"})
+        if active: return active[0]
+        raise
+
+def chance_get_round():
+    rows=db("chance_game_rounds",params={"status":"eq.active","select":"*","limit":"1"})
+    if rows:
+        row=rows[0]
+        ends=datetime.fromisoformat(row["ends_at"].replace("Z","+00:00"))
+        if datetime.now(timezone.utc)>=ends:
+            db_rpc("chance_settle_round",{"p_round_id":int(row["id"])})
+        else:
+            return row
+    return chance_create_round()
+
+def chance_wallet(chat):
+    rows=db("chance_game_wallets",params={"telegram_id":f"eq.{chat}","select":"points,last_daily_claim","limit":"1"})
+    return rows[0] if rows else {"points":0,"last_daily_claim":None}
+
+def chance_bucket_for(price,start):
+    change=price/start-1
+    if change<=-0.04: return 0
+    if change < -0.01: return 1
+    if change <= 0.01: return 2
+    if change < 0.04: return 3
+    return 4
+
+def chance_home(chat,user):
+    if not db_ready(): send(chat,"🎲 بازی شانس فعلاً به پایگاه داده متصل نیست."); return
+    try:
+        profile_for(user)
+        row=chance_get_round()
+        path=row.get("price_path") or []
+        if isinstance(path,str): path=json.loads(path)
+        start_time=datetime.fromisoformat(row["starts_at"].replace("Z","+00:00"))
+        elapsed=max(0,min(60,int((datetime.now(timezone.utc)-start_time).total_seconds())))
+        current=float(path[elapsed]) if path else float(row["start_price"])
+        points=int(chance_wallet(chat).get("points") or 0)
+        values=path[:elapsed+1] if path else [current]
+        lo=min(values); hi=max(values); span=max(0.000001,hi-lo)
+        spark="".join(CHANCE_SPARK[min(7,int((float(v)-lo)/span*7))] for v in values[-48:])
+        remaining=max(0,60-int((datetime.now(timezone.utc)-start_time).total_seconds()))
+        recent=db("chance_game_rounds",params={"status":"eq.settled","select":"id,result_bucket,final_price","order":"id.desc","limit":"1"})
+        last_text=(f"\nنتیجه دور قبل: {CHANCE_BUCKETS[int(recent[0]['result_bucket'])]} | قیمت نهایی {float(recent[0]['final_price']):.2f}" if recent and recent[0].get("result_bucket") is not None else "")
+        text_out=(f"🎲 بازار شانس | دور #{row['id']}\n━━━━━━━━━━━━━━\n"
+          f"امتیاز بازی: {points:,}\nقیمت شروع: {float(row['start_price']):.2f}\nقیمت فعلی: {current:.2f}\n"
+          f"زمان باقی‌مانده: {remaining} ثانیه\n\n{spark}\n\n"
+          "پیش‌بینی کن قیمت نهایی این دور در کدام محدوده قرار می‌گیرد.\n"
+          "در صورت پیش‌بینی درست، ۴ برابر امتیاز شرط به کیف امتیاز بازی برمی‌گردد.\n"
+          "هر روز ۱۰۰ امتیاز رایگان دریافت کن. امتیازها خریدنی، قابل‌انتقال یا نقدشدنی نیستند."
+          +last_text)
+        rows_markup=[[{"text":label,"callback_data":f"chance:bet:{i}"}] for i,label in enumerate(CHANCE_BUCKETS)]
+        rows_markup += [[{"text":"🎁 دریافت ۱۰۰ امتیاز روزانه","callback_data":"chance:daily"}],
+                        [{"text":"🔄 تازه‌سازی نمودار","callback_data":"chance:home"}]]
+        send(chat,text_out,{"inline_keyboard":rows_markup})
+    except Exception as exc:
+        print(f"Chance game display failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ بازی شانس آماده نیست. مطمئن شو migration بازی در Supabase اجرا شده است.")
+
+def chance_submit_bet(chat,text):
+    state=USER_STATE.setdefault(str(chat),{})
+    if state.get("chance_bet_step")!="amount": return False
+    if text=="/cancel":
+        state.pop("chance_bet_step",None); state.pop("chance_bet_round",None); state.pop("chance_bet_bucket",None); save_user_state()
+        send(chat,"ثبت پیش‌بینی لغو شد."); return True
+    raw=text.replace(",","").replace("٬","").strip()
+    if not raw.isdigit() or not 1<=int(raw)<=1000:
+        send(chat,"مبلغ باید عددی بین ۱ تا ۱۰۰۰ امتیاز باشد. برای لغو /cancel را بفرست."); return True
+    try:
+        result=db_rpc("chance_place_prediction",{"p_telegram_id":str(chat),"p_round_id":int(state["chance_bet_round"]),
+          "p_bucket":int(state["chance_bet_bucket"]),"p_wager":int(raw)})
+        state.pop("chance_bet_step",None); state.pop("chance_bet_round",None); state.pop("chance_bet_bucket",None); save_user_state()
+        if result.get("ok"):
+            send(chat,f"✅ پیش‌بینی ثبت شد!\nمحدوده: {CHANCE_BUCKETS[int(state.get('chance_bet_bucket',0))] if False else 'انتخاب ثبت‌شده'}\nشرط: {int(raw)} امتیاز\nموجودی باقی‌مانده: {int(result.get('points',0)):,} امتیاز")
+        else: send(chat,"⛔ "+str(result.get("error","ثبت پیش‌بینی انجام نشد")))
+        chance_home(chat,{"id":int(chat)})
+    except Exception as exc:
+        print(f"Chance bet failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ ثبت پیش‌بینی ناموفق بود. ممکن است دور تمام شده باشد یا migration اجرا نشده باشد.")
+    return True
+
 def menu():
     return {"keyboard":[
         [{"text":"👤 حساب کاربری من"},{"text":"💰 کیف پول"}],
         [{"text":"🛒 فروشگاه"},{"text":"🛍 بازار اکانت‌ها"}],
-        [{"text":"🔨 مزایده‌ها"},{"text":"📦 خریدهای من"}],
+        [{"text":"🔨 مزایده‌ها"},{"text":"🎲 بازار شانس"}],\n        [{"text":"📦 خریدهای من"},{"text":"🛍 بازار اکانت‌ها"}],
         [{"text":"📡 اشتراک‌های فعال"},{"text":"🔄 تعویض کانفیگ"}],
         [{"text":"📥 دریافت کانفیگ"},{"text":"🛰 پروکسی تلگرام"}],
         [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}],
@@ -1307,7 +1416,7 @@ def handle_message(message):
                 send_photo(ADMIN_ID,photo_id,f"💰 شارژ #{topup_id} | کاربر {user['id']} | واریزی {amount:,} تومان | {amount//1000:,} توکن",markup)
             return
         return
-    if state.get("admin_usage_step")=="used_gb":
+    if chance_submit_bet(chat,text): return\n    if state.get("admin_usage_step")=="used_gb":
         if text=="/cancel":
             state.pop("admin_usage_step",None); state.pop("admin_usage_id",None); save_user_state()
             send(chat,"ثبت مصرف لغو شد."); return
@@ -1459,7 +1568,7 @@ def handle_message(message):
         admin_command(chat,text); return
     # Create or refresh a profile only when the database is configured.
     if db_ready(): profile_for(user)
-    known_actions = {"👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
+    known_actions = {"👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","🎲 بازار شانس","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
     log_event(user, "message", {"label": text if text in known_actions else "پیام متنی"})
     normalized=text.lower()
     if normalized in ("📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
@@ -1469,7 +1578,7 @@ def handle_message(message):
     elif normalized in ("🔄 تعویض کانفیگ","/changeconfig"): config_change_start(chat,user)
     elif normalized in ("🛒 فروشگاه","/shop"): shop(chat)
     elif normalized in ("🛍 بازار اکانت‌ها","/market"): digital_market(chat)
-    elif normalized in ("🔨 مزایده‌ها","/auctions"): auction_list(chat)
+    elif normalized in ("🔨 مزایده‌ها","/auctions"): auction_list(chat)\n    elif normalized in ("🎲 بازار شانس","/chance"): chance_home(chat,user)
     elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
     elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
     elif normalized in ("📊 حجم و زمان باقی‌مانده","/usage"): subscriptions(chat,user)
@@ -1528,6 +1637,21 @@ def handle_callback(query):
             answer_callback(query["id"], "ابتدا وارد حساب مشتری شو")
             begin_customer_access(chat)
             return
+        if data == "chance:home":
+            chance_home(chat,user); answer_callback(query["id"],"نمودار به‌روز شد"); return
+        if data == "chance:daily":
+            result=db_rpc("chance_claim_daily",{"p_telegram_id":str(chat)})
+            if result.get("ok"): answer_callback(query["id"],"۱۰۰ امتیاز رایگان دریافت شد")
+            else: answer_callback(query["id"],"هنوز زمان دریافت روزانه نرسیده است")
+            chance_home(chat,user); return
+        if data.startswith("chance:bet:"):
+            bucket=int(data.rsplit(":",1)[1])
+            if not 0<=bucket<=4: answer_callback(query["id"],"گزینه نامعتبر"); return
+            row=chance_get_round()
+            state=USER_STATE.setdefault(str(chat),{}); state["chance_bet_step"]="amount"
+            state["chance_bet_round"]=int(row["id"]); state["chance_bet_bucket"]=bucket; save_user_state()
+            send(chat,f"🎯 پیش‌بینی تو: {CHANCE_BUCKETS[bucket]}\nمبلغ امتیاز بازی را از ۱ تا ۱۰۰۰ وارد کن. برای لغو /cancel را بفرست.")
+            answer_callback(query["id"],"محدوده پیش‌بینی انتخاب شد"); return
         if data == "market:home":
             digital_market(chat); answer_callback(query["id"], "بازار اکانت‌ها"); return
         if data.startswith("market:cat:"):
