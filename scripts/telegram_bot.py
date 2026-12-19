@@ -501,6 +501,31 @@ FOOTBALL_STATUS = {
     "PST":"📅 به تعویق افتاده", "CANC":"❌ لغو شده", "ABD":"⚠️ نیمه‌تمام"
 }
 FOOTBALL_PICKS = {"1":"برد میزبان","X":"مساوی","2":"برد مهمان"}
+# Persian display names for common clubs; unknown Latin names are transliterated for readability.
+FOOTBALL_TEAM_FA = {
+ "Persepolis FC":"پرسپولیس","Persepolis":"پرسپولیس","Esteghlal FC":"استقلال","Esteghlal":"استقلال",
+ "Tractor SC":"تراکتور","Tractor":"تراکتور","Sepahan SC":"سپاهان","Sepahan":"سپاهان",
+ "Foolad FC":"فولاد","Foolad":"فولاد","Zob Ahan FC":"ذوب‌آهن","Zob Ahan":"ذوب‌آهن",
+ "Gol Gohar Sirjan":"گل‌گهر سیرجان","Malavan":"ملوان","Aluminium Arak":"آلومینیوم اراک",
+ "Chadormalu SC":"چادرملو","Kheybar Khorramabad":"خیبر خرم‌آباد","Shams Azar Qazvin":"شمس‌آذر قزوین",
+ "Manchester City":"منچسترسیتی","Manchester United":"منچستریونایتد","Real Madrid":"رئال مادرید",
+ "Barcelona":"بارسلونا","Atletico Madrid":"اتلتیکو مادرید","Liverpool":"لیورپول",
+ "Arsenal":"آرسنال","Chelsea":"چلسی","Tottenham":"تاتنهام","Bayern Munich":"بایرن مونیخ",
+ "Borussia Dortmund":"بروسیا دورتموند","Paris Saint Germain":"پاری‌سن‌ژرمن","PSG":"پاری‌سن‌ژرمن",
+ "Inter":"اینتر","AC Milan":"آث میلان","Juventus":"یوونتوس","Napoli":"ناپولی"
+}
+FOOTBALL_LEAGUE_FA = {"Persian Gulf Pro League":"لیگ برتر خلیج فارس","Azadegan League":"لیگ آزادگان","Hazfi Cup":"جام حذفی","Iran":"ایران"}
+def football_fa_name(name):
+    name=str(name or "")
+    if name in FOOTBALL_TEAM_FA: return FOOTBALL_TEAM_FA[name]
+    # Conservative character transliteration for names not in the curated list.
+    table={"a":"ا","b":"ب","c":"ک","d":"د","e":"e","f":"ف","g":"گ","h":"ه","i":"ی","j":"ج","k":"ک","l":"ل","m":"م","n":"ن","o":"و","p":"پ","q":"ق","r":"ر","s":"س","t":"ت","u":"و","v":"و","w":"و","x":"کس","y":"ی","z":"ز"}
+    import re
+    words=re.sub(r"\\s+"," ",name).strip().split(" ")
+    return " ".join("".join(table.get(ch.lower(),ch) for ch in word) for word in words)
+def football_fa_league(name):
+    return FOOTBALL_LEAGUE_FA.get(str(name or ""), football_fa_name(name))
+
 
 def football_wallet(chat):
     rows=db("football_wallets",params={"telegram_id":f"eq.{chat}","select":"points","limit":"1"})
@@ -518,7 +543,7 @@ def football_league_search(chat, query):
       "status_short":"eq.NS","kickoff_at":f"gte.{now.isoformat()}",
       "select":"fixture_id,league_id,league_name,league_country,home_name,away_name,kickoff_at",
       "order":"kickoff_at.asc","limit":"1000"})
-    q=query.strip().casefold()
+    q=query.strip().casefold()\n    aliases={"لیگ برتر ایران":"persian gulf pro league","لیگ برتر خلیج فارس":"persian gulf pro league","ایران":"iran","لیگ آزادگان":"azadegan league","جام حذفی":"hazfi cup"}\n    q=aliases.get(q,q)
     found={}
     for row in rows:
         kickoff=datetime.fromisoformat(row["kickoff_at"].replace("Z","+00:00"))
@@ -549,11 +574,11 @@ def football_league_matches(chat, league_id):
     if not rows:
         send(chat,"برای این لیگ در ۴۸ ساعت آینده مسابقه‌ای باقی نمانده است.",{"inline_keyboard":[[{"text":"🔍 جست‌وجوی لیگ","callback_data":"football:search"}],[{"text":"⬅️ فوتبال","callback_data":"football:home"}]]})
         return
-    lines=[f"🏆 {rows[0].get('league_name')} · {rows[0].get('league_country') or ''}","━━━━━━━━━━━━━━","بازی‌های دو روز آینده؛ زمان‌ها به UTC هستند:"]
+    lines=[f"🏆 {football_fa_league(rows[0].get('league_name'))} · {rows[0].get('league_country') or ''}","━━━━━━━━━━━━━━","بازی‌های دو روز آینده؛ زمان‌ها به UTC هستند:"]
     keyboard=[]
     for r in rows[:25]:
-        lines.append(f"\n⚽ {r['home_name']} - {r['away_name']}\n🕒 {fmt_date(r.get('kickoff_at'))}")
-        keyboard.append([{"text":f"⚽ {str(r['home_name'])[:15]} - {str(r['away_name'])[:15]}","callback_data":f"football:match:{int(r['fixture_id'])}"}])
+        lines.append(f"\n⚽ {football_fa_name(r['home_name'])} - {football_fa_name(r['away_name'])}}\n🕒 {fmt_date(r.get('kickoff_at'))}")
+        keyboard.append([{"text":f"⚽ {football_fa_name(r['home_name'])[:15]} - {football_fa_name(r['away_name'])[:15]}","callback_data":f"football:match:{int(r['fixture_id'])}"}])
     keyboard += [[{"text":"🔍 جست‌وجوی لیگ دیگر","callback_data":"football:search"}],[{"text":"⬅️ فوتبال","callback_data":"football:home"}]]
     send(chat,"\n".join(lines),{"inline_keyboard":keyboard})
 
@@ -590,10 +615,10 @@ def football_home(chat,user):
             score=(f"{row.get('home_goals') or 0} - {row.get('away_goals') or 0}"
                    if row.get("status_short") in ("1H","HT","2H","ET","P","FT","AET","PEN") else "هنوز شروع نشده")
             minute=f" | دقیقه {row.get('elapsed')}" if row.get("elapsed") is not None else ""
-            league=row.get("league_name") or "مسابقه"
+            league=football_fa_league(row.get("league_name") or "مسابقه")
             country=row.get("league_country") or ""
-            lines.append(f"\n{league} {('· '+country) if country else ''}\n{row.get('home_name')}  {score}  {row.get('away_name')}\n{status}{minute}")
-            keyboard.append([{"text":f"⚽ {str(row.get('home_name') or '')[:16]} - {str(row.get('away_name') or '')[:16]}",
+            lines.append(f"\n{league} {('· '+country) if country else ''}\n{football_fa_name(row.get('home_name'))}  {score}  {football_fa_name(row.get('away_name'))}\n{status}{minute}")
+            keyboard.append([{"text":f"⚽ {football_fa_name(row.get('home_name'))[:16]} - {football_fa_name(row.get('away_name'))[:16]}",
                               "callback_data":f"football:match:{int(row['fixture_id'])}"}])
         keyboard += [[{"text":"🔍 جست‌وجوی لیگ و بازی‌های ۴۸ ساعت آینده","callback_data":"football:search"}],
                      [{"text":"🔄 تازه‌سازی مسابقات","callback_data":"football:home"}],
@@ -610,8 +635,8 @@ def football_match_page(chat,fixture_id):
         send(chat,"این مسابقه هنوز از سرویس اطلاعات فوتبال دریافت نشده است."); return
     row=rows[0]; status=row.get("status_short") or "NS"
     score=f"{row.get('home_goals') if row.get('home_goals') is not None else '-'} - {row.get('away_goals') if row.get('away_goals') is not None else '-'}"
-    text_out=(f"⚽ {row.get('home_name')}  مقابل  {row.get('away_name')}\n"
-      f"🏆 {row.get('league_name') or 'مسابقه'} | {row.get('league_country') or ''}\n"
+    text_out=(f"⚽ {football_fa_name(row.get('home_name'))}  مقابل  {football_fa_name(row.get('away_name'))}\n"
+      f"🏆 {football_fa_league(row.get('league_name') or 'مسابقه')} | {FOOTBALL_LEAGUE_FA.get(row.get('league_country'), football_fa_name(row.get('league_country') or ''))}\n"
       f"📊 نتیجه: {score}\n{FOOTBALL_STATUS.get(status,status)}"
       +(f" | دقیقه {row.get('elapsed')}" if row.get("elapsed") is not None else "")
       +f"\n🕒 شروع: {fmt_date(row.get('kickoff_at'))}\n\n"
