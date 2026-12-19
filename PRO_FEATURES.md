@@ -31,3 +31,13 @@ This branch adds the additive database foundation for the requested Pro features
 - A database cannot infer real traffic consumption from a static VLESS/VMess URI. Accurate quota enforcement requires a supported server panel/API and a periodic usage sync worker.
 - Failover is not automatic merely because multiple server records exist. It requires compatible server-side provisioning and a tested migration strategy.
 - Coupons, referrals and reseller commissions must be applied atomically with purchases before enabling real payments.
+
+## Digital account and subscription marketplace (initial foundation)
+- Added separate marketplace tables for licensed/transferable digital subscriptions and software entitlements.
+- Categories include AI, design, video, education, gaming, software and other.
+- Listings have seller ownership, moderation status, token price and duration metadata. Only approved listings are browseable.
+- Marketplace tables use RLS with no public policies; operations must remain server-side.
+- The Telegram bot has a separate marketplace entry and category browsing screen.
+- Seller submission and safe checkout/escrow are not enabled yet. Do not collect seller passwords or deduct wallet funds until atomic escrow, delivery verification, cancellation and refund flows are implemented.
+- Only list products/accounts whose transfer is permitted by the provider. Personal accounts and credentials must not be resold.
+- Apply `supabase/digital_marketplace_migration.sql` in Supabase before opening the marketplace.
