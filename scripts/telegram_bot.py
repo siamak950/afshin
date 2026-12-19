@@ -647,33 +647,53 @@ def subscriptions(chat,user):
     send(chat,"\n".join(lines),menu())
 
 def request_purchase(chat,user,product_id,quantity=1):
-    products=db("products",params={"id":f"eq.{product_id}","active":"eq.true","select":"*","limit":"1"})
-    if not products: send(chat,"این محصول دیگر در دسترس نیست."); return
-    p=products[0]
+    """Charge the wallet and fulfill the purchase atomically in Supabase."""
     quantity=max(1,min(20,int(quantity)))
-    package_prices = {10:100, 20:200, 50:300, 100:800}
-    volume = int(float(p.get("volume_gb") or 0))
-    is_config_package = volume in package_prices and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ","vless","vmess"))
-    base_price = package_prices[volume] if is_config_package else int(p.get("price") or 0)
-    product_name = f"بسته کانفیگ {volume} گیگ" if is_config_package else p["name"]
-    total = base_price + (quantity - 1) * 10
-    created=[]
-    # Keep one order per user for fulfillment; split the total so the first
-    # order carries the base price and each additional user adds 10 tokens.
-    for n in range(quantity):
-        order_price = base_price if n == 0 else 10
-        payload={"telegram_id":str(user["id"]),"product_id":p["id"],"product_name":f"{product_name} (کاربر {n+1} از {quantity})" if quantity>1 else product_name,"price":order_price,"status":"pending"}
-        rows=db("orders","POST",payload=payload,prefer="return=representation")
-        if rows: created.append(rows[0])
-    if not created:
-        send(chat,"⛔ ثبت سفارش انجام نشد. دوباره تلاش کن."); return
-    total = sum(int(x.get("price") or 0) for x in created)
-    log_event(user, "purchase", {"label": product_name, "quantity":len(created), "total_tokens":total, "order_ids":[x.get("id") for x in created]})
-    ids=", ".join("#"+str(x.get("id")) for x in created)
-    send(chat,f"✅ درخواست خرید ثبت شد.\nبسته: {product_name}\nحجم هر کاربر: {volume if is_config_package else (p.get('volume_gb') or 'نامحدود')} گیگابایت\nتعداد کاربران: {len(created)}\nقیمت پایه: {base_price} توکن\nهزینه کاربران اضافه: {max(0, len(created)-1)*10} توکن\nمبلغ کل: {total} توکن\nشماره سفارش‌ها: {ids}\n\nپس از بررسی و تأیید مدیریت، کانفیگ‌ها به‌صورت جداگانه برای هر کاربر فعال می‌شوند.",menu())
-    if ADMIN_ID:
-        uname="@"+user.get("username") if user.get("username") else str(user["id"])
-        send(ADMIN_ID,f"🛒 سفارش بسته کانفیگ\nکاربر: {uname} ({user['id']})\nتعداد: {len(created)} کاربر\nمبلغ کل: {total} توکن\nسفارش‌ها: {ids}\nبرای بررسی: /admin")
+    try:
+        result=db_rpc("purchase_product_with_wallet", {
+            "p_telegram_id":str(user["id"]),
+            "p_product_id":int(product_id),
+            "p_quantity":quantity
+        })
+    except Exception as exc:
+        print(f"Automatic purchase RPC failed: {type(exc).__name__}: {exc}", flush=True)
+        send(chat,"⚠️ خرید خودکار فعلاً در دسترس نیست. لطفاً چند دقیقه بعد دوباره تلاش کن.",menu())
+        return
+    if not isinstance(result,dict) or not result.get("ok"):
+        error=result.get("error","unknown") if isinstance(result,dict) else "unknown"
+        if error=="insufficient_balance":
+            send(chat,f"💳 موجودی کیف پول کافی نیست.\nموجودی فعلی: {int(result.get('balance',0)):,} توکن\nمبلغ موردنیاز: {int(result.get('required',0)):,} توکن\n\nابتدا کیف پولت را شارژ کن.",menu())
+        elif error=="out_of_stock":
+            send(chat,"⛔ موجودی کانفیگ این بسته برای تعداد انتخابی کافی نیست. تعداد کاربران را کمتر کن یا بعداً دوباره امتحان کن.",menu())
+        elif error=="product_unavailable":
+            send(chat,"⛔ این محصول دیگر در دسترس نیست.",menu())
+        else:
+            send(chat,"⛔ خرید انجام نشد. هیچ مبلغی از کیف پول کم نشده است.",menu())
+        return
+    orders=result.get("orders") or []
+    if not orders:
+        send(chat,"⛔ خریدی ثبت نشد. اگر مبلغی از کیف پول کم شده، با پشتیبانی تماس بگیر.",menu())
+        return
+    total=int(result.get("charged",0))
+    remaining=int(result.get("balance",0))
+    product_name=result.get("product_name","بسته خریداری‌شده")
+    for item in orders:
+        order_id=item.get("order_id")
+        config_text=item.get("config_text")
+        if config_text:
+            send(chat,
+                 f"🎉 خرید شما با موفقیت انجام شد!\n"
+                 f"شماره سفارش: #{order_id}\n"
+                 f"محصول: {item.get('product_name',product_name)}\n"
+                 f"\nکانفیگ اختصاصی شما:\n{config_text}",menu())
+        else:
+            product_info=db("products",params={"id":f"eq.{product_id}","select":"*","limit":"1"})
+            product=product_info[0] if product_info else {"name":product_name}
+            delivery_file,delivery_title=product_delivery_file(product)
+            send(chat,f"🎉 خرید شما با موفقیت انجام شد!\nشماره سفارش: #{order_id}\nمحصول: {product_name}\n\nفایل خریداری‌شده در حال ارسال است.",menu())
+            send_document(chat,delivery_file,f"🎁 سفارش #{order_id} | {delivery_title}")
+    log_event(user,"purchase",{"label":product_name,"quantity":len(orders),"total_tokens":total,"order_ids":[x.get("order_id") for x in orders]})
+    send(chat,f"✅ پرداخت و فعال‌سازی خودکار انجام شد.\nتعداد کاربران: {len(orders)}\nمبلغ کسرشده: {total:,} توکن\nموجودی باقی‌مانده: {remaining:,} توکن",menu())
 
 def admin_stats(chat):
     if not db_ready():
