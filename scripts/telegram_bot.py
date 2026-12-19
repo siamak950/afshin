@@ -1393,7 +1393,7 @@ def admin_panel(chat):
         [{"text":"📦 کانفیگ‌ها و موجودی","callback_data":"admin:stock"},{"text":"🛍 مدیریت فروش","callback_data":"admin:market"}],
         [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"},{"text":"📊 آمار ربات","callback_data":"admin:stats"}],
         [{"text":"💰 درخواست‌های شارژ کیف پول","callback_data":"admin:topups"}],
-        [{"text":"🛍 مدیریت بازار اکانت‌ها","callback_data":"admin:market"}],
+        [{"text":"🛍 مدیریت بازار اکانت‌ها","callback_data":"admin:market"},{"text":"🧾 سفارش‌های فروش","callback_data":"admin:market:orders"}],
         [{"text":"🎯 مدیریت شرط‌بندی و امتیازها","callback_data":"admin:chance"}],
         [{"text":"🧩 راهنمای مدیریت همه بخش‌ها","callback_data":"admin:guide"}]
     ]}
@@ -1562,6 +1562,12 @@ def admin_command(chat, text):
     if not is_primary_admin(chat) and cmd not in ("/admin", "/approve", "/reject"):
         send(chat,"⛔ این دستور فقط برای مدیر اصلی فعال است."); return
     if cmd=="/admin": admin_panel(chat); return
+    if cmd=="/setmarketcard":
+        card=arg.strip().replace(" ","")
+        if not card.isdigit() or len(card)!=16:
+            send(chat,"فرمت: /setmarketcard 1234567890123456"); return
+        db("bot_settings","POST",payload={"key":"market_card_number","value":card},prefer="resolution=merge-duplicates,return=minimal")
+        send(chat,"شماره کارت مقصد بازار ذخیره شد."); return
     if cmd=="/setwalletcard":
         card=arg.strip()
         if len(card)<10 or len(card)>40:
@@ -1768,7 +1774,7 @@ def handle_message(message):
         try:
             if not db_ready(): raise RuntimeError("Supabase is not configured")
             profile_for(user)
-            db("digital_market_listings","POST",payload={"seller_telegram_id":str(chat),"category":state.get("market_sell_category"),"title":parts[0],"description":parts[1],"price_tokens":int(parts[2]),"duration_label":parts[3],"delivery_method":"manual","status":"pending"},prefer="return=minimal")
+            db("digital_market_listings","POST",payload={"seller_telegram_id":str(chat),"category":state.get("market_sell_category"),"title":parts[0],"description":parts[1],"price_tokens":1,"price_toman":int(parts[2].replace(",","").replace("٬","")),"duration_label":parts[3],"delivery_method":"manual","status":"pending"},prefer="return=minimal")
             state.pop("market_sell_step",None); state.pop("market_sell_category",None); save_user_state()
             send(chat,"✅ آگهی ثبت شد و برای بررسی مدیر ارسال شد. پس از تأیید در فهرست فروش نمایش داده می‌شود.",menu())
             if ADMIN_ID: send(ADMIN_ID,f"🛍 آگهی فروش جدید\nفروشنده: {chat}\nعنوان: {parts[0]}\nبرای بررسی به پنل مدیریت بازار برو.")
@@ -2160,7 +2166,7 @@ def handle_callback(query):
             cat=data.rsplit(":",1)[1]
             if cat not in ("ai_premium","virtual_numbers"): answer_callback(query["id"],"دسته نامعتبر"); return
             state=USER_STATE.setdefault(str(chat),{}); state["market_sell_category"]=cat; state["market_sell_step"]="details"; save_user_state()
-            send(chat,"اطلاعات آگهی را در یک پیام و با | جدا کن:\nعنوان | توضیحات | قیمت به توکن | مدت/اعتبار\nمثال: اشتراک AI یک‌ماهه | فعال‌سازی با دعوت رسمی | 500 | ۳۰ روز\n\nرمز عبور یا کد یک‌بارمصرف ارسال نکن. فقط موارد قابل‌انتقال و مجاز پذیرفته می‌شوند. لغو: /cancel")
+            send(chat,"اطلاعات آگهی را در یک پیام و با | جدا کن:\nعنوان | توضیحات | قیمت به تومان | مدت/اعتبار\nمثال: اشتراک AI یک‌ماهه | فعال‌سازی با دعوت رسمی | 250000 | ۳۰ روز\n\nرمز عبور یا کد یک‌بارمصرف ارسال نکن. فقط موارد قابل‌انتقال و مجاز پذیرفته می‌شوند. لغو: /cancel")
             answer_callback(query["id"],"منتظر مشخصات آگهی"); return
         if data.startswith("market:buy:"):
             lid=int(data.rsplit(":",1)[1])
