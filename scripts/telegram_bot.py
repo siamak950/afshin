@@ -1740,7 +1740,14 @@ def main():
     offset=int(OFFSET_FILE.read_text().strip()) if OFFSET_FILE.exists() and OFFSET_FILE.read_text().strip().isdigit() else 0
     deadline=time.monotonic()+(5*60*60+50*60)
     retry_delay = 2
+    last_auction_sweep=0.0
     while time.monotonic()<deadline:
+        if db_ready() and time.monotonic()-last_auction_sweep>=60:
+            try:
+                auction_close_expired()
+            except Exception as exc:
+                print(f"Auction expiry check skipped: {type(exc).__name__}: {exc}",flush=True)
+            last_auction_sweep=time.monotonic()
         try:
             updates=api("getUpdates",{"offset":offset,"timeout":20,"allowed_updates":json.dumps(["message","callback_query"])},timeout=30)
             retry_delay = 2
