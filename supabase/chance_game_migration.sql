@@ -99,11 +99,15 @@ begin
       when ((r.price_path->>(jsonb_array_length(r.price_path)-1))::numeric/r.start_price-1) < 0.04 then 3
       else 4 end)
     where id=p_round_id returning * into r;
-  for p in update public.chance_game_predictions
+  for p in
+    with updated as (
+      update public.chance_game_predictions
       set status=case when bucket=r.result_bucket then 'won' else 'lost' end,
           payout_points=case when bucket=r.result_bucket then wager_points*4 else 0 end
       where round_id=p_round_id and status='pending'
       returning telegram_id,payout_points,status
+    )
+    select telegram_id,payout_points,status from updated
   loop
     if p.payout_points>0 then
       update public.chance_game_wallets set points=points+p.payout_points,updated_at=now()
