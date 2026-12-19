@@ -440,7 +440,8 @@ def send_role_menu(chat):
 def menu():
     return {"keyboard":[
         [{"text":"👤 حساب کاربری من"},{"text":"💰 کیف پول"}],
-        [{"text":"🛒 فروشگاه"},{"text":"📦 خریدهای من"}],
+        [{"text":"🛒 فروشگاه"},{"text":"🛍 بازار اکانت‌ها"}],
+        [{"text":"📦 خریدهای من"}],
         [{"text":"📡 اشتراک‌های فعال"},{"text":"🔄 تعویض کانفیگ"}],
         [{"text":"📥 دریافت کانفیگ"},{"text":"🛰 پروکسی تلگرام"}],
         [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}],
@@ -627,6 +628,30 @@ def shop(chat):
         text = f"{title}\nنوع: {p.get('service_type','VPN')}\nحجم: {p.get('volume_gb') or 'نامحدود'} GB\nمدت: {p.get('duration_days') or 'نامحدود'} روز\nقیمت پایه (۱ کاربر): {price} توکن\nتعداد کاربران: {quantity}\nمبلغ کل: {total_price} توکن"
         markup={"inline_keyboard":[[{"text":"➖","callback_data":f"qty:{p['id']}:dec"},{"text":f"👤 {quantity} کاربر","callback_data":f"qty:{p['id']}:{quantity}"},{"text":"➕","callback_data":f"qty:{p['id']}:inc"}],[{"text":f"🛍 ثبت سفارش | {total_price} توکن","callback_data":f"buy:{p['id']}:{quantity}"}]]}
         send(chat,text,markup)
+
+
+def digital_market(chat, category=None):
+    if not db_ready():
+        send(chat, "🛍 بازار اکانت‌ها پس از اجرای migration بازار در Supabase فعال می‌شود.", menu()); return
+    categories = {
+        "ai": "🤖 هوش مصنوعی", "design": "🎨 طراحی و گرافیک",
+        "video": "🎬 تدوین و ویدئو", "education": "📚 آموزش",
+        "gaming": "🎮 بازی", "software": "💻 نرم‌افزار", "other": "📦 سایر"
+    }
+    if category not in categories:
+        markup={"inline_keyboard":[
+            [{"text":label,"callback_data":f"market:cat:{key}"}]
+            for key,label in categories.items()
+        ]}
+        markup["inline_keyboard"].append([{"text":"➕ درخواست ثبت محصول","callback_data":"market:sell"}])
+        send(chat,"🛍 بازار اکانت‌ها و اشتراک‌های دیجیتال\n━━━━━━━━━━━━━━\nدسته‌بندی موردنظرت را انتخاب کن. آگهی‌های فروش پس از تأیید مدیریت نمایش داده می‌شوند.",markup)
+        return
+    rows=db("digital_market_listings",params={"category":f"eq.{category}","status":"eq.active","select":"id,title,description,price_tokens,duration_label","order":"created_at.desc","limit":"20"})
+    if not rows:
+        send(chat,f"{categories[category]}\n\nفعلاً محصول تأییدشده‌ای در این دسته وجود ندارد.",{"inline_keyboard":[[{"text":"⬅️ بازگشت به بازار","callback_data":"market:home"}]]}); return
+    for row in rows:
+        body=f"🛍 {row['title']}\nقیمت: {int(row['price_tokens']):,} توکن\nاعتبار: {row.get('duration_label') or 'طبق توضیحات'}\n\n{(row.get('description') or '')[:700]}"
+        send(chat,body,{"inline_keyboard":[[{"text":"🛒 درخواست خرید","callback_data":f"market:buy:{row['id']}"}]]})
 
 def my_orders(chat, user):
     if not db_ready():
@@ -1276,6 +1301,7 @@ def handle_message(message):
     elif normalized in ("💰 کیف پول","/wallet"): wallet_page(chat,user)
     elif normalized in ("🔄 تعویض کانفیگ","/changeconfig"): config_change_start(chat,user)
     elif normalized in ("🛒 فروشگاه","/shop"): shop(chat)
+    elif normalized in ("🛍 بازار اکانت‌ها","/market"): digital_market(chat)
     elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
     elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
     elif normalized in ("📊 حجم و زمان باقی‌مانده","/usage"): subscriptions(chat,user)
@@ -1334,6 +1360,16 @@ def handle_callback(query):
             answer_callback(query["id"], "ابتدا وارد حساب مشتری شو")
             begin_customer_access(chat)
             return
+        if data == "market:home":
+            digital_market(chat); answer_callback(query["id"], "بازار اکانت‌ها"); return
+        if data.startswith("market:cat:"):
+            digital_market(chat, data.split(":",2)[2]); answer_callback(query["id"], "فهرست محصولات"); return
+        if data == "market:sell":
+            answer_callback(query["id"], "ثبت محصول پس از تکمیل فرم فروشنده فعال می‌شود")
+            send(chat, "➕ ثبت محصول فروشنده در مرحله بعدی توسعه فعال می‌شود. فعلاً می‌توانی محصولات تأییدشده بازار را ببینی."); return
+        if data.startswith("market:buy:"):
+            answer_callback(query["id"], "ثبت سفارش و پرداخت امن هنوز فعال نشده است")
+            send(chat, "🛡 برای جلوگیری از کسر وجه بدون تضمین تحویل، خرید این بخش تا راه‌اندازی پرداخت امانی غیرفعال است."); return
         if data == "wallet:topup":
             wallet_topup_start(chat)
             answer_callback(query["id"], "مبلغ شارژ را وارد کن")
