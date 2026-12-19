@@ -25,6 +25,7 @@ declare
   v_config text;
   v_n integer;
   v_total bigint;
+  v_stock_count integer;
 begin
   if p_quantity is null or p_quantity < 1 or p_quantity > 20 then
     return jsonb_build_object('ok',false,'error','invalid_quantity');
@@ -59,8 +60,13 @@ begin
       'balance',v_balance,'required',v_total);
   end if;
 
-  -- Check/reserve inventory before charging. The transaction rolls back as a unit.
+  -- Verify enough inventory exists before making any reservation.
   if not v_is_proxy then
+    select count(*) into v_stock_count from inventory
+    where product_id=p_product_id and status='available';
+    if v_stock_count < p_quantity then
+      return jsonb_build_object('ok',false,'error','out_of_stock');
+    end if;
     for v_n in 1..p_quantity loop
       select * into v_inventory
       from inventory
@@ -69,7 +75,7 @@ begin
       limit 1
       for update skip locked;
       if not found then
-        return jsonb_build_object('ok',false,'error','out_of_stock');
+        raise exception 'Inventory changed during purchase; retry';
       end if;
       update inventory set status='assigned', assigned_to=p_telegram_id
       where id=v_inventory.id;
