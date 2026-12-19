@@ -695,6 +695,10 @@ def handle_message(message):
     user=message.get("from",{})
     text=(message.get("text") or "").strip()
     state=USER_STATE.setdefault(str(chat),{})
+    # Logout must take priority over unfinished login/registration forms.
+    if text in ("🚪 خروج از حساب کاربری", "/logout"):
+        perform_logout(chat)
+        return
     if not text:
         if message.get("photo") and state.get("wallet_topup_step")=="receipt":
             amount=int(state.get("wallet_topup_amount") or 0)
@@ -736,9 +740,6 @@ def handle_message(message):
     if admin_login_message(chat, text, message.get("message_id")):
         return
     if admin_registration_message(chat, text, message.get("message_id")):
-        return
-    if text == "🚪 خروج از حساب کاربری":
-        perform_logout(chat)
         return
     if text == "🔐 ورود مدیران":
         begin_admin_login(chat)
