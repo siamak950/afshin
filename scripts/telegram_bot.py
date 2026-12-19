@@ -1112,7 +1112,7 @@ def handle_message(message):
     if text.startswith("/adminadd ") and str(chat) == ADMIN_ID:
         try: api("deleteMessage", {"chat_id":chat, "message_id":message.get("message_id")}, timeout=10)
         except Exception: pass
-    if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage","/setsupport","/setwalletcard","/topups")):
+    if text.startswith(("/admin","/stats","/user","/stock","/addproduct","/addstock","/approve","/reject","/setusage","/setsupport","/setwalletcard","/topups")):
         admin_command(chat,text); return
     # Create or refresh a profile only when the database is configured.
     if db_ready(): profile_for(user)
