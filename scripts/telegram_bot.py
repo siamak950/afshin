@@ -2146,8 +2146,18 @@ def handle_callback(query):
             send(chat,"اطلاعات آگهی را در یک پیام و با | جدا کن:\nعنوان | توضیحات | قیمت به توکن | مدت/اعتبار\nمثال: اشتراک AI یک‌ماهه | فعال‌سازی با دعوت رسمی | 500 | ۳۰ روز\n\nرمز عبور یا کد یک‌بارمصرف ارسال نکن. فقط موارد قابل‌انتقال و مجاز پذیرفته می‌شوند. لغو: /cancel")
             answer_callback(query["id"],"منتظر مشخصات آگهی"); return
         if data.startswith("market:buy:"):
-            answer_callback(query["id"], "ثبت سفارش و پرداخت امن هنوز فعال نشده است")
-            send(chat, "🛡 برای جلوگیری از کسر وجه بدون تضمین تحویل، خرید این بخش تا راه‌اندازی پرداخت امانی غیرفعال است."); return
+            lid=int(data.rsplit(":",1)[1])
+            rows=db("digital_market_listings",params={"id":f"eq.{lid}","status":"eq.active","select":"id,title,seller_telegram_id,price_toman","limit":"1"})
+            if not rows or not rows[0].get("price_toman"): answer_callback(query["id"],"محصول یا قیمت ریالی پیدا نشد"); return
+            item=rows[0]
+            if str(item["seller_telegram_id"])==str(chat): answer_callback(query["id"],"نمی‌توانی محصول خودت را بخری"); return
+            cards=db("bot_settings",params={"key":"eq.market_card_number","select":"value","limit":"1"})
+            if not cards: cards=db("bot_settings",params={"key":"eq.wallet_card","select":"value","limit":"1"})
+            card=str(cards[0].get("value") or "").strip() if cards else ""
+            if not card: answer_callback(query["id"],"شماره کارت تنظیم نشده"); send(chat,"شماره کارت مقصد بازار هنوز توسط مدیر تنظیم نشده است."); return
+            state=USER_STATE.setdefault(str(chat),{}); state["market_order_receipt_listing_id"]=lid; save_user_state()
+            send(chat,"سفارش: {}\nمبلغ: {:,} تومان\nشماره کارت: {}\n\nپس از واریز، متن رسید شامل نام واریزکننده، مبلغ، زمان و کد پیگیری را بفرست. لغو: /cancel".format(item["title"],int(item["price_toman"]),card))
+            answer_callback(query["id"],"اطلاعات پرداخت ارسال شد"); return
         if data == "auction:home":
             auction_list(chat); answer_callback(query["id"],"فهرست مزایده‌ها"); return
         if data.startswith("auction:chart:"):
