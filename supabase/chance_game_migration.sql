@@ -14,6 +14,8 @@ create table if not exists public.chance_game_rounds (
   final_price numeric(14,4),
   result_bucket smallint check (result_bucket between 0 and 4),
   seed_hash text not null,
+  secret_seed text not null,
+  seed_reveal text,
   status text not null default 'active' check (status in ('active','settled')),
   created_at timestamptz not null default now(),
   check (ends_at > starts_at),
@@ -89,7 +91,7 @@ begin
   if not found then return jsonb_build_object('ok',false,'error','round_not_found'); end if;
   if r.status='settled' then return jsonb_build_object('ok',true,'already_settled',true); end if;
   if now()<r.ends_at then return jsonb_build_object('ok',false,'error','round_not_finished'); end if;
-  update public.chance_game_rounds set status='settled',final_price=(r.price_path->>(jsonb_array_length(r.price_path)-1))::numeric,
+  update public.chance_game_rounds set status='settled',seed_reveal=secret_seed,secret_seed=null,final_price=(r.price_path->>(jsonb_array_length(r.price_path)-1))::numeric,
     result_bucket=(case
       when ((r.price_path->>(jsonb_array_length(r.price_path)-1))::numeric/r.start_price-1) <= -0.04 then 0
       when ((r.price_path->>(jsonb_array_length(r.price_path)-1))::numeric/r.start_price-1) < -0.01 then 1
