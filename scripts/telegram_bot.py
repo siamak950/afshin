@@ -518,11 +518,78 @@ def chance_home(chat,user):
           +last_text)
         rows_markup=[[{"text":label,"callback_data":f"chance:bet:{i}"}] for i,label in enumerate(CHANCE_BUCKETS)]
         rows_markup += [[{"text":"🎁 دریافت ۱۰۰ امتیاز روزانه","callback_data":"chance:daily"}],
+                        [{"text":"👥 مسابقات گروهی","callback_data":"chance:group"}],
                         [{"text":"🔄 تازه‌سازی نمودار","callback_data":"chance:home"}]]
         send(chat,text_out,{"inline_keyboard":rows_markup})
     except Exception as exc:
         print(f"Chance game display failed: {type(exc).__name__}: {exc}",flush=True)
         send(chat,"⚠️ بازی شانس آماده نیست. مطمئن شو migration بازی در Supabase اجرا شده است.")
+
+def chance_group_menu(chat):
+    caps=[2,4,10,20,50,100]
+    markup={"inline_keyboard":[[{"text":f"👥 مسابقه {n} نفره","callback_data":f"chance:group:cap:{n}"}] for n in caps]+[[{"text":"🔙 بازگشت","callback_data":"chance:home"}]]}
+    send(chat,"👥 مسابقات گروهی\n━━━━━━━━━━━━━━\nظرفیت اتاق را انتخاب کن. افراد با ظرفیت و مبلغ ورودی یکسان در یک اتاق قرار می‌گیرند.\n\nورودی فقط از امتیاز رایگان بازی کسر می‌شود؛ توکن کیف پول اصلی قابل استفاده نیست.",markup)
+
+def chance_group_page(chat,room_id):
+    try:
+        rooms=db("chance_group_rooms",params={"id":f"eq.{int(room_id)}","select":"*","limit":"1"})
+        if not rooms: send(chat,"این اتاق پیدا نشد."); return
+        room=rooms[0]
+        players=db("chance_group_players",params={"room_id":f"eq.{int(room_id)}","select":"telegram_id,prediction_bucket","order":"joined_at.asc"})
+        mine=next((p for p in players if str(p.get("telegram_id"))==str(chat)),None)
+        if not mine: send(chat,"تو عضو این اتاق نیستی."); return
+        status=room.get("status")
+        if status=="waiting":
+            markup={"inline_keyboard":[[{"text":"❌ لغو درخواست و بازگشت امتیاز","callback_data":f"chance:group:cancel:{room_id}"}],[{"text":"🔄 تازه‌سازی وضعیت","callback_data":f"chance:group:room:{room_id}"}]]}
+            send(chat,f"⏳ در صف مسابقه گروهی\nاتاق #{room_id}\nظرفیت: {len(players)}/{room['capacity']} نفر\nورودی هر نفر: {int(room['stake_points']):,} امتیاز\n\nبه محض تکمیل ظرفیت مسابقه شروع می‌شود.",markup); return
+        if status=="matched":
+            ends=datetime.fromisoformat(room["ends_at"].replace("Z","+00:00"))
+            remaining=max(0,int((ends-datetime.now(timezone.utc)).total_seconds()))
+            if remaining==0:
+                rounds=db("chance_game_rounds",params={"id":f"eq.{int(room['round_id'])}","select":"id,status,ends_at,result_bucket","limit":"1"})
+                if rounds:
+                    rr=rounds[0]
+                    if rr.get("status")!="settled":
+                        db_rpc("chance_settle_round",{"p_round_id":int(room["round_id"])})
+                        rounds=db("chance_game_rounds",params={"id":f"eq.{int(room['round_id'])}","select":"id,status,result_bucket","limit":"1"})
+                    if rounds and rounds[0].get("result_bucket") is not None:
+                        result=db_rpc("chance_group_settle",{"p_room_id":int(room_id),"p_result_bucket":int(rounds[0]["result_bucket"])})
+                        if result.get("ok"):
+                            send(chat,f"🏁 مسابقه تمام شد!\nبرندگان: {result.get('winners',0)} نفر\nاستخر امتیاز: {int(room.get('total_pool') or 0):,}\nبرای دیدن موجودی، بازی را تازه‌سازی کن.")
+                            return
+            markup={"inline_keyboard":[[{"text":label,"callback_data":f"chance:group:predict:{room_id}:{i}"}] for i,label in enumerate(CHANCE_BUCKETS)]+[[{"text":"🔄 تازه‌سازی اتاق","callback_data":f"chance:group:room:{room_id}"}]]}
+            pred=("ثبت‌شده: "+CHANCE_BUCKETS[int(mine["prediction_bucket"])] if mine.get("prediction_bucket") is not None else "هنوز پیش‌بینی نکردی.")
+            send(chat,f"🎯 مسابقه گروهی #{room_id}\nشرکت‌کنندگان: {len(players)}/{room['capacity']}\nمجموع امتیازها: {int(room['total_pool']):,}\nزمان باقی‌مانده: {remaining} ثانیه\nوضعیت تو: {pred}\n\nمحدوده نهایی نمودار را انتخاب کن. برندگان، استخر امتیاز را به‌طور مساوی تقسیم می‌کنند.",markup if mine.get("prediction_bucket") is None else {"inline_keyboard":[[{"text":"🔄 تازه‌سازی اتاق","callback_data":f"chance:group:room:{room_id}"}]]}); return
+        if status=="settled":
+            send(chat,f"🏁 مسابقه #{room_id} تسویه شده است. نتیجه: {CHANCE_BUCKETS[int(room.get('result_bucket') or 0)]}\nموجودی امتیاز بازی: {int(chance_wallet(chat).get('points') or 0):,}"); return
+        send(chat,"این اتاق بسته شده است.")
+    except Exception as exc:
+        print(f"Chance group page failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ نمایش اتاق ممکن نشد. migration مسابقات گروهی را بررسی کن.")
+
+def chance_group_submit_stake(chat,text):
+    state=USER_STATE.setdefault(str(chat),{})
+    if state.get("chance_group_step")!="stake": return False
+    if text=="/cancel":
+        state.pop("chance_group_step",None); state.pop("chance_group_capacity",None); save_user_state()
+        send(chat,"درخواست مسابقه لغو شد."); return True
+    raw=text.replace(",","").replace("٬","").strip()
+    if not raw.isdigit() or not 1<=int(raw)<=1000:
+        send(chat,"ورودی باید بین ۱ تا ۱۰۰۰ امتیاز بازی باشد. برای لغو /cancel را بفرست."); return True
+    try:
+        row=chance_get_round()
+        result=db_rpc("chance_group_join",{"p_telegram_id":str(chat),"p_capacity":int(state["chance_group_capacity"]),"p_stake":int(raw),"p_round_id":int(row["id"])})
+        state.pop("chance_group_step",None); state.pop("chance_group_capacity",None); save_user_state()
+        if not result.get("ok"):
+            send(chat,"⛔ "+str(result.get("error","ورود به مسابقه انجام نشد"))); return True
+        room_id=int(result["room_id"])
+        send(chat,f"✅ درخواستت ثبت شد!\nاتاق: #{room_id}\nشرکت‌کنندگان: {result['players']}/{result['capacity']}\nامتیاز ورودی: {int(raw):,}\nموجودی باقی‌مانده: {int(result.get('points',0)):,}\n\nبرای دیدن وضعیت اتاق از دکمه زیر استفاده کن.",{"inline_keyboard":[[{"text":"👥 مشاهده اتاق","callback_data":f"chance:group:room:{room_id}"}]]})
+        if result.get("status")=="matched":
+            chance_group_page(chat,room_id)
+    except Exception as exc:
+        print(f"Chance group join failed: {type(exc).__name__}: {exc}",flush=True)
+        send(chat,"⚠️ ثبت درخواست انجام نشد. مطمئن شو migration مسابقات گروهی اجرا شده است.")
+    return True
 
 def chance_submit_bet(chat,text):
     state=USER_STATE.setdefault(str(chat),{})
@@ -1417,6 +1484,7 @@ def handle_message(message):
                 send_photo(ADMIN_ID,photo_id,f"💰 شارژ #{topup_id} | کاربر {user['id']} | واریزی {amount:,} تومان | {amount//1000:,} توکن",markup)
             return
         return
+    if chance_group_submit_stake(chat,text): return
     if chance_submit_bet(chat,text): return\n    if state.get("admin_usage_step")=="used_gb":
         if text=="/cancel":
             state.pop("admin_usage_step",None); state.pop("admin_usage_id",None); save_user_state()
@@ -1638,6 +1706,27 @@ def handle_callback(query):
             answer_callback(query["id"], "ابتدا وارد حساب مشتری شو")
             begin_customer_access(chat)
             return
+        if data == "chance:group":
+            chance_group_menu(chat); answer_callback(query["id"],"ظرفیت مسابقه را انتخاب کن"); return
+        if data.startswith("chance:group:cap:"):
+            capacity=int(data.rsplit(":",1)[1])
+            if capacity not in (2,4,10,20,50,100): answer_callback(query["id"],"ظرفیت نامعتبر"); return
+            state=USER_STATE.setdefault(str(chat),{}); state["chance_group_step"]="stake"; state["chance_group_capacity"]=capacity; save_user_state()
+            send(chat,f"🎟 مسابقه {capacity} نفره انتخاب شد. مقدار ورودی را از ۱ تا ۱۰۰۰ امتیاز بازی بفرست.\n\nفقط امتیاز رایگان بازی پذیرفته می‌شود. برای لغو /cancel را بفرست.")
+            answer_callback(query["id"],"ظرفیت انتخاب شد"); return
+        if data.startswith("chance:group:room:"):
+            room_id=int(data.rsplit(":",1)[1]); chance_group_page(chat,room_id); answer_callback(query["id"],"وضعیت اتاق"); return
+        if data.startswith("chance:group:cancel:"):
+            room_id=int(data.rsplit(":",1)[1])
+            result=db_rpc("chance_group_cancel",{"p_telegram_id":str(chat),"p_room_id":room_id})
+            answer_callback(query["id"],"امتیاز برگشت داده شد" if result.get("ok") else result.get("error","لغو انجام نشد"))
+            chance_group_page(chat,room_id) if result.get("ok") else None
+            return
+        if data.startswith("chance:group:predict:"):
+            parts=data.split(":"); room_id=int(parts[3]); bucket=int(parts[4])
+            result=db_rpc("chance_group_predict",{"p_telegram_id":str(chat),"p_room_id":room_id,"p_bucket":bucket})
+            answer_callback(query["id"],"پیش‌بینی ثبت شد" if result.get("ok") else result.get("error","ثبت نشد"))
+            chance_group_page(chat,room_id); return
         if data == "chance:home":
             chance_home(chat,user); answer_callback(query["id"],"نمودار به‌روز شد"); return
         if data == "chance:daily":
