@@ -462,12 +462,63 @@ def account(chat, user):
         send(chat, "🔒 برای حفظ حریم خصوصی، مشاهده حساب فقط در گفت‌وگوی خصوصی با ربات امکان‌پذیر است.", menu())
         return
     if not db_ready():
-        send(chat,"👤 ربات فعلاً بدون پایگاه داده اجرا می‌شود؛ ساخت حساب و نمایش اطلاعات حساب بعداً فعال می‌شود.",menu()); return
+        send(chat, "👤 پایگاه داده در دسترس نیست.", menu())
+        return
+    tid = str(user["id"])
     p = profile_for(user)
-    orders = db("orders",params={"telegram_id":f"eq.{user['id']}","select":"id,status,created_at","order":"created_at.desc","limit":"100"})
-    active = db("subscriptions",params={"telegram_id":f"eq.{user['id']}","status":"eq.active","select":"id","limit":"100"})
-    name = " ".join(x for x in [user.get("first_name"),user.get("last_name")] if x) or "کاربر تلگرام"
-    send(chat, f"👤 حساب کاربری شما\n━━━━━━━━━━━━━━\nنام: {name}\nشناسه تلگرام: {user['id']}\nنام کاربری: @{user.get('username') or 'ندارد'}\nتاریخ عضویت: {fmt_date(p.get('created_at'))}\nتعداد خریدها: {len(orders)}\nاشتراک‌های فعال: {len(active)}", menu())
+    customer = db("customer_accounts", params={"telegram_id":f"eq.{tid}", "active":"eq.true", "select":"username,created_at", "limit":"1"})
+    admin = db("admin_accounts", params={"telegram_id":f"eq.{tid}", "active":"eq.true", "select":"username,created_at", "limit":"1"}) if is_admin(chat) else []
+    orders = db("orders", params={"telegram_id":f"eq.{tid}", "select":"id,product_name,price,status,created_at", "order":"created_at.desc", "limit":"50"})
+    subs = db("subscriptions", params={"telegram_id":f"eq.{tid}", "select":"id,order_id,service_type,total_gb,used_gb,starts_at,expires_at,status,config_text,created_at", "order":"created_at.desc", "limit":"30"})
+    name = " ".join(x for x in [user.get("first_name"), user.get("last_name")] if x) or "کاربر تلگرام"
+    account_name = customer[0].get("username") if customer else (admin[0].get("username") if admin else user.get("username"))
+    role = "مدیر اصلی" if is_primary_admin(chat) else ("مدیر" if is_admin(chat) else "مشتری")
+    lines = [
+        "👤 حساب کاربری شما", "━━━━━━━━━━━━━━",
+        f"نوع حساب: {role}",
+        f"نام: {name}",
+        f"نام کاربری حساب: {account_name or 'ثبت نشده'}",
+        f"شناسه تلگرام: {tid}",
+        f"تاریخ عضویت: {fmt_date(p.get('created_at'))}",
+        f"تعداد سفارش‌ها: {len(orders)}",
+        f"تعداد اشتراک‌ها: {len(subs)}"
+    ]
+    send(chat, "\n".join(lines), menu())
+    if orders:
+        labels = {"pending":"در انتظار تأیید", "approved":"تأیید شده", "rejected":"رد شده", "cancelled":"لغو شده"}
+        order_lines = ["🛒 سفارش‌ها و خریدهای شما", "━━━━━━━━━━━━━━"]
+        for o in orders:
+            order_lines.append(f"سفارش #{o.get('id')} | {o.get('product_name') or 'بسته'}\nمبلغ: {int(o.get('price') or 0):,}\nوضعیت: {labels.get(o.get('status'), o.get('status'))}\nتاریخ خرید: {fmt_date(o.get('created_at'))}")
+        send(chat, "\n\n".join(order_lines), menu())
+    if not subs:
+        send(chat, "📦 هنوز بسته یا کانفیگ اختصاصی برای این حساب ثبت نشده است.", menu())
+        return
+    now = datetime.now(timezone.utc)
+    for s in subs:
+        total = s.get("total_gb")
+        used = float(s.get("used_gb") or 0)
+        left = max(0.0, float(total) - used) if total is not None else None
+        expiry = None
+        if s.get("expires_at"):
+            try: expiry = datetime.fromisoformat(s["expires_at"].replace("Z", "+00:00"))
+            except Exception: expiry = None
+        expired = bool(expiry and expiry <= now) or s.get("status") == "expired"
+        status = "منقضی شده" if expired else ("فعال" if s.get("status") == "active" else s.get("status") or "نامشخص")
+        volume_text = f"{left:.2f} از {float(total):.2f} گیگابایت باقی‌مانده (مصرف: {used:.2f} گیگابایت)" if left is not None else "حجم نامحدود"
+        details = [
+            f"📡 بسته و کانفیگ اشتراک #{s.get('id')}",
+            "━━━━━━━━━━━━━━",
+            f"نوع سرویس: {s.get('service_type') or 'VPN'}",
+            f"شماره سفارش: #{s.get('order_id')}" if s.get("order_id") else "شماره سفارش: ثبت نشده",
+            f"وضعیت: {status}",
+            f"حجم: {volume_text}",
+            f"تاریخ خرید/ثبت: {fmt_date(s.get('created_at'))}",
+            f"شروع اعتبار: {fmt_date(s.get('starts_at'))}",
+            f"پایان اعتبار: {fmt_date(s.get('expires_at'))}"
+        ]
+        if s.get("config_text"):
+            details.extend(["", "🔑 کانفیگ خریداری‌شده:", str(s["config_text"])[:1800]])
+        send(chat, "\n".join(details), menu())
 
 def wallet_page(chat,user):
     tid=str(user["id"])
