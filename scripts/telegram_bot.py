@@ -625,7 +625,7 @@ def request_purchase(chat,user,product_id,quantity=1):
     total = sum(int(x.get("price") or 0) for x in created)
     log_event(user, "purchase", {"label": product_name, "quantity":len(created), "total_tokens":total, "order_ids":[x.get("id") for x in created]})
     ids=", ".join("#"+str(x.get("id")) for x in created)
-    send(chat,f"✅ درخواست خرید ثبت شد.\nبسته: {product_name}\nحجم هر کاربر: ۱۰ گیگابایت\nتعداد کاربران: {len(created)}\nقیمت هر کاربر: {unit_price} توکن\nمبلغ کل: {total} توکن\nشماره سفارش‌ها: {ids}\n\nپس از بررسی و تأیید مدیریت، کانفیگ‌ها به‌صورت جداگانه برای هر کاربر فعال می‌شوند.",menu())
+    send(chat,f"✅ درخواست خرید ثبت شد.\nبسته: {product_name}\nحجم هر کاربر: {volume if is_config_package else (p.get('volume_gb') or 'نامحدود')} گیگابایت\nتعداد کاربران: {len(created)}\nقیمت پایه: {base_price} توکن\nهزینه کاربران اضافه: {max(0, len(created)-1)*10} توکن\nمبلغ کل: {total} توکن\nشماره سفارش‌ها: {ids}\n\nپس از بررسی و تأیید مدیریت، کانفیگ‌ها به‌صورت جداگانه برای هر کاربر فعال می‌شوند.",menu())
     if ADMIN_ID:
         uname="@"+user.get("username") if user.get("username") else str(user["id"])
         send(ADMIN_ID,f"🛒 سفارش بسته کانفیگ\nکاربر: {uname} ({user['id']})\nتعداد: {len(created)} کاربر\nمبلغ کل: {total} توکن\nسفارش‌ها: {ids}\nبرای بررسی: /admin")
