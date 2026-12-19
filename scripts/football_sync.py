@@ -89,9 +89,14 @@ def main():
         db_request("football_matches","POST",{"on_conflict":"fixture_id"},mapped,
                    "resolution=merge-duplicates,return=minimal")
     settled=0
+    pending_rows=db_request("football_predictions",params={
+      "status":"eq.pending","select":"fixture_id","limit":"10000"})
+    pending_ids={int(item["fixture_id"]) for item in pending_rows if item.get("fixture_id") is not None}
     for row in mapped:
         status=row["status_short"]
         fixture_id=row["fixture_id"]
+        if fixture_id not in pending_ids:
+            continue
         if status in ("FT","AET","PEN"):
             result=rpc("football_settle_match",{"p_fixture_id":fixture_id})
             if isinstance(result,dict) and result.get("ok") and not result.get("already_settled"):
