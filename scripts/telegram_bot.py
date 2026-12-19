@@ -871,7 +871,7 @@ def main():
     ]
     api("setMyCommands",{"commands":json.dumps(commands,ensure_ascii=False),"language_code":"fa"})
     offset=int(OFFSET_FILE.read_text().strip()) if OFFSET_FILE.exists() and OFFSET_FILE.read_text().strip().isdigit() else 0
-    deadline=time.monotonic()+230
+    deadline=time.monotonic()+(5*60*60+50*60)
     retry_delay = 2
     while time.monotonic()<deadline:
         try:
