@@ -561,8 +561,11 @@ def shop(chat):
     if not products:
         send(chat,"🛒 فروشگاه فعلاً محصول فعالی ندارد. بعداً دوباره سر بزن.",menu()); return
     for p in products[:20]:
-        text = f"📦 {p['name']}\nنوع: {p.get('service_type','VPN')}\nحجم: {p.get('volume_gb') or 'نامحدود'} GB\nمدت: {p.get('duration_days') or 'نامحدود'} روز\nقیمت: {p.get('price',0)}"
-        markup={"inline_keyboard":[[{"text":"🛍 درخواست خرید","callback_data":f"buy:{p['id']}"}]]}
+        is_config_10gb = str(p.get("volume_gb") or "") in ("10", "10.0") and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ"))
+        price = 10 if is_config_10gb else int(p.get("price") or 0)
+        title = "📦 بسته کانفیگ ۱۰ گیگ" if is_config_10gb else p["name"]
+        text = f"{title}\nنوع: {p.get('service_type','VPN')}\nحجم: {p.get('volume_gb') or 'نامحدود'} GB\nمدت: {p.get('duration_days') or 'نامحدود'} روز\nقیمت هر کاربر: {price} توکن"
+        markup={"inline_keyboard":[[{"text":"➖","callback_data":f"qty:{p['id']}:dec"},{"text":"👤 ۱ کاربر","callback_data":f"qty:{p['id']}:1"},{"text":"➕","callback_data":f"qty:{p['id']}:inc"}],[{"text":"🛍 ثبت سفارش","callback_data":f"buy:{p['id']}:1"}]]}
         send(chat,text,markup)
 
 def my_orders(chat, user):
@@ -593,18 +596,28 @@ def subscriptions(chat,user):
         lines.append("━━━━━━━━━━━━━━")
     send(chat,"\n".join(lines),menu())
 
-def request_purchase(chat,user,product_id):
+def request_purchase(chat,user,product_id,quantity=1):
     products=db("products",params={"id":f"eq.{product_id}","active":"eq.true","select":"*","limit":"1"})
     if not products: send(chat,"این محصول دیگر در دسترس نیست."); return
     p=products[0]
-    payload={"telegram_id":str(user["id"]),"product_id":p["id"],"product_name":p["name"],"price":p.get("price",0),"status":"pending"}
-    rows=db("orders","POST",payload=payload,prefer="return=representation")
-    order=rows[0]
-    log_event(user, "purchase", {"label": p.get("name", "product"), "order_id": order.get("id")})
-    send(chat,f"✅ درخواست خرید شما ثبت شد.\nشماره سفارش: #{order['id']}\nمحصول: {p['name']}\nمبلغ: {p.get('price',0)}\n\nپس از بررسی و تأیید مدیریت، اشتراک به حسابت اضافه می‌شود.",menu())
+    quantity=max(1,min(20,int(quantity)))
+    is_config_10gb = str(p.get("volume_gb") or "") in ("10", "10.0") and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ"))
+    unit_price=10 if is_config_10gb else int(p.get("price") or 0)
+    product_name=("بسته کانفیگ ۱۰ گیگ" if is_config_10gb else p["name"])
+    created=[]
+    for n in range(quantity):
+        payload={"telegram_id":str(user["id"]),"product_id":p["id"],"product_name":f"{product_name} (کاربر {n+1} از {quantity})" if quantity>1 else product_name,"price":unit_price,"status":"pending"}
+        rows=db("orders","POST",payload=payload,prefer="return=representation")
+        if rows: created.append(rows[0])
+    if not created:
+        send(chat,"⛔ ثبت سفارش انجام نشد. دوباره تلاش کن."); return
+    total=unit_price*len(created)
+    log_event(user, "purchase", {"label": product_name, "quantity":len(created), "total_tokens":total, "order_ids":[x.get("id") for x in created]})
+    ids=", ".join("#"+str(x.get("id")) for x in created)
+    send(chat,f"✅ درخواست خرید ثبت شد.\nبسته: {product_name}\nحجم هر کاربر: ۱۰ گیگابایت\nتعداد کاربران: {len(created)}\nقیمت هر کاربر: {unit_price} توکن\nمبلغ کل: {total} توکن\nشماره سفارش‌ها: {ids}\n\nپس از بررسی و تأیید مدیریت، کانفیگ‌ها به‌صورت جداگانه برای هر کاربر فعال می‌شوند.",menu())
     if ADMIN_ID:
         uname="@"+user.get("username") if user.get("username") else str(user["id"])
-        send(ADMIN_ID,f"🛒 سفارش جدید #{order['id']}\nکاربر: {uname} ({user['id']})\nمحصول: {p['name']}\nمبلغ: {p.get('price',0)}\nبرای بررسی: /admin")
+        send(ADMIN_ID,f"🛒 سفارش بسته کانفیگ\nکاربر: {uname} ({user['id']})\nتعداد: {len(created)} کاربر\nمبلغ کل: {total} توکن\nسفارش‌ها: {ids}\nبرای بررسی: /admin")
 
 def admin_stats(chat):
     if not db_ready():
@@ -1107,8 +1120,29 @@ def handle_callback(query):
             answer_callback(query["id"],"فروشگاه موقتاً غیرفعال است")
             if chat: send(chat,"🛒 ثبت سفارش تا زمان اتصال پایگاه داده موقتاً غیرفعال است.",menu())
             return
+        if data.startswith("qty:"):
+            parts=data.split(":")
+            if len(parts)!=3: answer_callback(query["id"],"درخواست نامعتبر"); return
+            pid=int(parts[1])
+            state=USER_STATE.setdefault(str(chat),{})
+            current=max(1,min(20,int(state.get(f"shop_qty_{pid}",1))))
+            if parts[2]=="inc": current=min(20,current+1)
+            elif parts[2]=="dec": current=max(1,current-1)
+            else: current=max(1,min(20,int(parts[2])))
+            state[f"shop_qty_{pid}"]=current
+            save_user_state()
+            products=db("products",params={"id":f"eq.{pid}","active":"eq.true","select":"id,volume_gb,service_type","limit":"1"})
+            if not products: answer_callback(query["id"],"محصول پیدا نشد"); return
+            p=products[0]
+            is_config_10gb = str(p.get("volume_gb") or "") in ("10", "10.0") and any(k in str(p.get("service_type","")).lower() for k in ("vpn","config","کانفیگ"))
+            unit_price=10 if is_config_10gb else 0
+            markup={"inline_keyboard":[[{"text":"➖","callback_data":f"qty:{pid}:dec"},{"text":f"👤 {current} کاربر","callback_data":f"qty:{pid}:{current}"},{"text":"➕","callback_data":f"qty:{pid}:inc"}],[{"text":f"🛍 ثبت سفارش | {unit_price*current} توکن","callback_data":f"buy:{pid}:{current}"}]]}
+            answer_callback(query["id"],f"{current} کاربر | {unit_price*current} توکن")
+            send(chat,f"📦 بسته کانفیگ ۱۰ گیگ\nتعداد کاربران: {current}\nقیمت هر کاربر: {unit_price} توکن\nمبلغ کل: {unit_price*current} توکن",markup)
+            return
         if data.startswith("buy:"):
-            request_purchase(chat,user,int(data.split(":",1)[1]))
+            parts=data.split(":")
+            request_purchase(chat,user,int(parts[1]),int(parts[2]) if len(parts)>2 else 1)
             answer_callback(query["id"],"درخواست خرید ثبت شد")
         else: answer_callback(query["id"],"درخواست نامعتبر")
     except Exception as exc:
