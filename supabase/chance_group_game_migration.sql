@@ -28,7 +28,7 @@ alter table public.chance_group_players enable row level security;
 
 create or replace function public.chance_group_join(p_telegram_id text,p_capacity integer,p_stake bigint,p_round_id bigint)
 returns jsonb language plpgsql security definer set search_path=public as $$
-declare w public.chance_game_wallets%rowtype; r public.chance_group_rooms%rowtype; room_id bigint; n integer;
+declare w public.chance_game_wallets%rowtype; r public.chance_group_rooms%rowtype; v_room_id bigint; n integer;
 begin
   if p_capacity not in (2,4,10,20,50,100) or p_stake not between 1 and 1000 then
     return jsonb_build_object('ok',false,'error','ظرفیت یا مبلغ نامعتبر است');
@@ -42,22 +42,22 @@ begin
   if exists(select 1 from public.chance_group_players gp join public.chance_group_rooms gr on gr.id=gp.room_id where gp.telegram_id=p_telegram_id and gr.status in ('waiting','matched')) then
     return jsonb_build_object('ok',false,'error','در حال حاضر در یک اتاق فعال هستی');
   end if;
-  select id into room_id from public.chance_group_rooms
+  select id into v_room_id from public.chance_group_rooms
     where capacity=p_capacity and stake_points=p_stake and round_id=p_round_id and status='waiting'
     order by created_at limit 1 for update skip locked;
-  if room_id is null then
+  if v_room_id is null then
     insert into public.chance_group_rooms(capacity,stake_points,round_id,total_pool)
-      values(p_capacity,p_stake,p_round_id,0) returning id into room_id;
+      values(p_capacity,p_stake,p_round_id,0) returning id into v_room_id;
   end if;
   update public.chance_game_wallets set points=points-p_stake,updated_at=now() where telegram_id=p_telegram_id;
-  insert into public.chance_group_players(room_id,telegram_id) values(room_id,p_telegram_id);
-  select count(*) into n from public.chance_group_players where chance_group_players.room_id=room_id;
+  insert into public.chance_group_players(room_id,telegram_id) values(v_room_id,p_telegram_id);
+  select count(*) into n from public.chance_group_players where chance_group_players.room_id=v_room_id;
   update public.chance_group_rooms set total_pool=total_pool+p_stake,
     status=case when n>=capacity then 'matched' else status end,
     matched_at=case when n>=capacity then now() else matched_at end,
     ends_at=case when n>=capacity then now()+interval '60 seconds' else ends_at end
-    where id=room_id returning * into r;
-  return jsonb_build_object('ok',true,'room_id',room_id,'players',n,'capacity',r.capacity,'status',r.status,'points',w.points-p_stake);
+    where id=v_room_id returning * into r;
+  return jsonb_build_object('ok',true,'room_id',v_room_id,'players',n,'capacity',r.capacity,'status',r.status,'points',w.points-p_stake);
 end $$;
 
 create or replace function public.chance_group_cancel(p_telegram_id text,p_room_id bigint)
