@@ -460,7 +460,7 @@ def chance_create_round():
         price=max(100.0,min(5000.0,price*(1.0+move)))
         path.append(round(price,4))
     payload={"starts_at":now.isoformat(),"ends_at":(now+__import__("datetime").timedelta(seconds=60)).isoformat(),
-      "start_price":start,"price_path":path,"seed_hash":hashlib.sha256(seed).hexdigest(),"status":"active"}
+      "start_price":start,"price_path":path,"seed_hash":hashlib.sha256(seed).hexdigest(),"secret_seed":seed.hex(),"status":"active"}
     try:
         rows=db("chance_game_rounds","POST",payload=payload,prefer="return=representation")
         return rows[0]
@@ -534,6 +534,7 @@ def chance_submit_bet(chat,text):
     if not raw.isdigit() or not 1<=int(raw)<=1000:
         send(chat,"مبلغ باید عددی بین ۱ تا ۱۰۰۰ امتیاز باشد. برای لغو /cancel را بفرست."); return True
     try:
+        chosen_bucket=int(state["chance_bet_bucket"])
         result=db_rpc("chance_place_prediction",{"p_telegram_id":str(chat),"p_round_id":int(state["chance_bet_round"]),
           "p_bucket":int(state["chance_bet_bucket"]),"p_wager":int(raw)})
         state.pop("chance_bet_step",None); state.pop("chance_bet_round",None); state.pop("chance_bet_bucket",None); save_user_state()
