@@ -177,7 +177,6 @@ def customer_registration_message(chat,text,message_id=None):
                 send(chat,"🎉🎊 ثبت‌نامت با موفقیت انجام شد! به خانواده AFSHIN خوش اومدی 🥳",menu())
         else:
             send(chat,"🎉🎊 ثبت‌نامت با موفقیت انجام شد! به خانواده AFSHIN خوش اومدی 🥳\n\nبرای فعال‌کردن استیکر جشن، مدیر باید شناسه استیکر را در تنظیمات ربات ثبت کند.",menu())
-        send_role_menu(chat)
     except Exception as exc:
         print(f"Customer registration failed: {type(exc).__name__}: {exc}",flush=True)
         send(chat,"⚠️ ثبت‌نام انجام نشد. جدول‌های customer_accounts و customer_sessions را در Supabase ایجاد کن.",menu())
@@ -206,7 +205,7 @@ def customer_login_message(chat,text,message_id=None):
         expiry=datetime.fromtimestamp(time.time()+100*365*24*60*60,timezone.utc).isoformat()
         db("customer_sessions","POST",payload={"telegram_id":str(chat),"expires_at":expiry},prefer="resolution=merge-duplicates,return=minimal")
         USER_STATE.setdefault(str(chat),{}).pop("bot_logged_out",None); save_user_state()
-        send(chat,"✅ با موفقیت وارد حساب شدی. سوابق و خریدهای قبلی‌ات حفظ شده‌اند.",menu()); send_role_menu(chat)
+        send(chat,"✅ با موفقیت وارد حساب شدی. سوابق و خریدهای قبلی‌ات حفظ شده‌اند.\nبرای دیدن هر بخش، دکمه همان بخش را از منوی پایین انتخاب کن.",menu())
     except Exception as exc:
         print(f"Customer login failed: {type(exc).__name__}: {exc}",flush=True)
         send(chat,"⚠️ ورود انجام نشد. کمی بعد دوباره تلاش کن.",menu())
@@ -316,9 +315,7 @@ def admin_login_message(chat, text, message_id=None):
         expiry = datetime.fromtimestamp(time.time() + 100*365*24*60*60, timezone.utc).isoformat()
         db("admin_sessions", "POST", payload={"telegram_id":str(chat), "expires_at":expiry}, prefer="resolution=merge-duplicates,return=minimal")
         save_user_state()
-        send(chat, "✅ ورود مدیر با موفقیت انجام شد. دسترسی مدیریت تا زمانی که خودت از حساب خارج شوی فعال می‌ماند.", menu())
-        send_role_menu(chat)
-        admin_panel(chat)
+        send(chat, "✅ ورود مدیر با موفقیت انجام شد. دسترسی مدیریت تا زمانی که خودت از حساب خارج شوی فعال می‌ماند.\nبرای بازکردن امکانات مدیریت، دکمه «پنل مدیریت» را انتخاب کن.", menu())
     else:
         try: db("admin_sessions", "DELETE", {"telegram_id":f"eq.{chat}"})
         except Exception: pass
@@ -1785,10 +1782,10 @@ def handle_message(message):
         if is_primary_admin(chat):
             USER_STATE.setdefault(str(chat),{}).pop("admin_main_logged_out",None)
             save_user_state()
-            send(chat,"🌟 خوش آمدی. پنل مدیریت آماده است.",menu()); send_role_menu(chat); admin_panel(chat); return
+            send(chat,"🌟 خوش برگشتی! ورود مدیر فعال است. برای دیدن هر بخش، دکمه مربوطه را از منوی پایین انتخاب کن.",menu()); return
         if db_ready(): profile_for(user)
         if customer_authenticated(chat):
-            send(chat,"🌟 خوش برگشتی! نشست حساب مشتری فعال است.",menu()); send_role_menu(chat)
+            send(chat,"🌟 خوش برگشتی! حسابت فعاله. هر بخش رو فقط با انتخاب دکمه مربوطه باز کن.",menu())
         else:
             send(chat,"🌟 به Afshin VPN Manager خوش آمدی! برای ادامه وارد حساب شو یا حساب مشتری بساز.",menu()); begin_customer_access(chat)
         return
