@@ -113,8 +113,9 @@ def verify_admin_password(password, salt, expected):
     return hmac.compare_digest(actual, expected)
 
 def is_admin(chat):
+    state = USER_STATE.get(str(chat), {})
     if str(chat) == ADMIN_ID:
-        return True
+        return not state.get("admin_main_logged_out", False)
     if not db_ready():
         return False
     try:
@@ -276,9 +277,32 @@ def send_batch(chat, user_id, kind):
     return f"✅ {len(selected)} مورد جدید ارسال شد. هیچ‌کدام از موارد قبلی تکرار نشده‌اند. بسته بعدی ۱۰ دقیقه دیگر در دسترس است."
 
 
+def perform_logout(chat):
+    """End the current bot session without deleting customer purchases or delivery history."""
+    tid = str(chat)
+    state = USER_STATE.setdefault(tid, {})
+    # Preserve per-user delivery cursors and sent-item history to prevent duplicate feeds.
+    preserved = {key: state[key] for key in ("configs", "mtproto", "socks5") if key in state}
+    state.clear()
+    state.update(preserved)
+    if tid == ADMIN_ID:
+        # The primary admin is identified by Telegram ID, so /start reactivates this fixed admin identity.
+        state["admin_main_logged_out"] = True
+    if db_ready():
+        try:
+            db("admin_sessions", "DELETE", {"telegram_id": f"eq.{tid}"})
+        except Exception as exc:
+            print(f"Session logout failed: {type(exc).__name__}: {exc}", flush=True)
+    save_user_state()
+    send(tid,
+         "✅ از نشست ربات خارج شدی.\nاطلاعات حساب، خریدها و کیف پول حذف نشده‌اند.\n"
+         "برای شروع دوباره /start را بزن. مدیران فرعی برای ورود مجدد باید از بخش «ورود مدیران» وارد شوند.\n\n"
+         "نکته: حساب مشتری به شناسه تلگرام متصل است؛ تلگرام امکان خروج مستقل از هویت تلگرام را به ربات نمی‌دهد.",
+         menu())
+
 def send_role_menu(chat):
     """Show a role-colored visual menu inside the bot chat."""
-    if str(chat) == ADMIN_ID:
+    if str(chat) == ADMIN_ID and not USER_STATE.get(str(chat), {}).get("admin_main_logged_out", False):
         color, role = "0756b8", "مدیر اصلی"
     elif is_admin(chat):
         color, role = "168447", "مدیر"
@@ -299,7 +323,8 @@ def menu():
         [{"text":"📡 اشتراک‌های فعال"},{"text":"🔄 تعویض کانفیگ"}],
         [{"text":"📥 دریافت کانفیگ"},{"text":"🛰 پروکسی تلگرام"}],
         [{"text":"📊 حجم و زمان باقی‌مانده"},{"text":"📞 پشتیبانی"}],
-        [{"text":"🔐 ورود مدیران"}]
+        [{"text":"🔐 ورود مدیران"}],
+        [{"text":"🚪 خروج از حساب کاربری"}]
     ],"resize_keyboard":True,"is_persistent":True}
 
 def profile_for(user):
@@ -712,6 +737,9 @@ def handle_message(message):
         return
     if admin_registration_message(chat, text, message.get("message_id")):
         return
+    if text == "🚪 خروج از حساب کاربری":
+        perform_logout(chat)
+        return
     if text == "🔐 ورود مدیران":
         begin_admin_login(chat)
         return
@@ -724,6 +752,8 @@ def handle_message(message):
     if text.startswith(("/admin","/stats","/user","/addproduct","/addstock","/approve","/reject","/setusage","/setsupport","/setwalletcard","/topups")):
         admin_command(chat,text); return
     if text=="/start":
+        USER_STATE.setdefault(str(chat), {}).pop("admin_main_logged_out", None)
+        save_user_state()
         if db_ready():
             profile_for(user)
             welcome="🌟 به Afshin VPN Manager خوش آمدی!\nحساب کاربری اختصاصی شما ساخته شد. از منوی زیر استفاده کن."
@@ -759,22 +789,9 @@ def handle_callback(query):
     chat=str(msg.get("chat",{}).get("id",""))
     user=query.get("from",{})
     try:
-        if data == "admin:logout":
-            if str(chat) == ADMIN_ID:
-                answer_callback(query["id"], "دسترسی مدیر اصلی با شناسه ثابت تنظیم شده و از این دکمه خارج نمی‌شود")
-                send(chat, "برای امنیت، خروج واقعی مدیر اصلی نیازمند تغییر روش ورود مدیر اصلی است. این دکمه فقط منو را می‌بندد.", menu())
-                return
-            try:
-                db("admin_sessions", "DELETE", {"telegram_id": f"eq.{chat}"})
-            except Exception as exc:
-                print(f"Admin logout failed: {type(exc).__name__}: {exc}", flush=True)
-            state = USER_STATE.setdefault(str(chat), {})
-            for key in ("admin_login_step", "admin_login_username", "admin_register_step", "admin_register_username"):
-                state.pop(key, None)
-            save_user_state()
-            answer_callback(query["id"], "از حساب مدیریت خارج شدی")
-            send(chat, "✅ از حساب مدیریت خارج شدی. برای ورود دوباره از بخش مدیران استفاده کن.", menu())
-            send_role_menu(chat)
+        if data in ("account:logout", "admin:logout"):
+            perform_logout(chat)
+            answer_callback(query["id"], "از نشست ربات خارج شدی")
             return
         if data == "admin:login":
             state = USER_STATE.setdefault(str(chat), {})
