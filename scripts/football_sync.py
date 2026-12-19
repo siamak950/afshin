@@ -83,6 +83,11 @@ def main():
         for offset in (1, 2):
             future_items=football_get({"date":(today+timedelta(days=offset)).isoformat(),"timezone":"UTC"})
             today_items.extend(future_items)
+        # Explicit Iranian competitions: Persian Gulf Pro League, Azadegan League, Hazfi Cup.
+        for offset in (0, 1, 2):
+            for league_id in (195, 196, 576):
+                iran_items=football_get({"league":league_id,"date":(today+timedelta(days=offset)).isoformat(),"timezone":"UTC"})
+                today_items.extend(iran_items)
         db_request("football_sync_state","POST",{"on_conflict":"key"},
                    {"key":"future_fixtures","value":today.isoformat(),"updated_at":now.isoformat()},
                    "resolution=merge-duplicates,return=minimal")
