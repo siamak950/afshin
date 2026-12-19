@@ -865,8 +865,9 @@ def admin_config_package_page(chat, volume):
         total=float(sub.get("total_gb") or volume)
         used=float(sub.get("used_gb") or 0)
         remaining=max(0,total-used)
-        lines.append(f"\n👤 اشتراک #{sub['id']} | کاربر {sub.get('telegram_id')}\nحجم باقی‌مانده: {remaining:.2f} از {total:.2f} گیگابایت")
+        lines.append(f"\n👤 اشتراک #{sub['id']} | کاربر {sub.get('telegram_id')}\nمصرف‌شده: {used:.2f} گیگ | باقی‌مانده: {remaining:.2f} از {total:.2f} گیگابایت")
         keyboard.append([{"text":f"✏️ ویرایش کانفیگ اشتراک #{sub['id']}","callback_data":f"admin:cfgedit:sub:{sub['id']}"},
+                         {"text":f"📊 ثبت مصرف #{sub['id']}","callback_data":f"admin:cfgusage:{sub['id']}"},
                          {"text":f"⛔ غیرفعال‌سازی #{sub['id']}","callback_data":f"admin:cfgdel:sub:{sub['id']}"}])
     keyboard += [[{"text":"⬅️ بازگشت به موجودی بسته‌ها","callback_data":"admin:stock"}]]
     send(chat,"\n".join(lines),{"inline_keyboard":keyboard})
@@ -1149,12 +1150,31 @@ def handle_message(message):
                 send_photo(ADMIN_ID,photo_id,f"💰 شارژ #{topup_id} | کاربر {user['id']} | واریزی {amount:,} تومان | {amount//1000:,} توکن",markup)
             return
         return
+    if state.get("admin_usage_step")=="used_gb":
+        if not is_primary_admin(chat):
+            state.pop("admin_usage_step",None); state.pop("admin_usage_id",None); save_user_state()
+            send(chat,"⛔ فقط مدیر اصلی می‌تواند مصرف را ثبت کند."); return
+        try:
+            used=float(text.replace(",","").strip())
+            if used<0: raise ValueError("negative")
+            sid=int(state.get("admin_usage_id") or 0)
+            rows=db("subscriptions","PATCH",{"id":f"eq.{sid}","status":"eq.active"},{"used_gb":used},"return=representation")
+            state.pop("admin_usage_step",None); state.pop("admin_usage_id",None); save_user_state()
+            if rows:
+                total=float(rows[0].get("total_gb") or 0)
+                remaining=max(0,total-used)
+                send(chat,f"✅ مصرف اشتراک #{sid} ثبت شد.\nمصرف‌شده: {used:.2f} گیگ\nباقی‌مانده: {remaining:.2f} گیگ")
+                admin_config_package_page(chat,int(total) if int(total) in (10,20,50,100) else 10)
+            else: send(chat,"⛔ اشتراک فعال پیدا نشد.")
+        except Exception:
+            send(chat,"عدد معتبر وارد کن؛ مثلاً 3.5. برای لغو /cancel را بفرست.")
+        return
     if state.get("admin_config_step"):
         if not is_primary_admin(chat):
             state.pop("admin_config_step",None); state.pop("admin_config_kind",None); state.pop("admin_config_id",None); state.pop("admin_config_product_id",None); save_user_state()
             send(chat,"⛔ این عملیات فقط برای مدیر اصلی فعال است."); return
         if text=="/cancel":
-            for key in ("admin_config_step","admin_config_kind","admin_config_id","admin_config_product_id"): state.pop(key,None)
+            for key in ("admin_config_step","admin_config_kind","admin_config_id","admin_config_product_id","admin_usage_step","admin_usage_id"): state.pop(key,None)
             save_user_state(); send(chat,"عملیات لغو شد."); return
         step=state.get("admin_config_step")
         if step=="add":
@@ -1356,6 +1376,11 @@ def handle_callback(query):
                 state=USER_STATE.setdefault(str(chat),{}); state["admin_config_step"]="add"; state["admin_config_product_id"]=product_id; save_user_state()
                 send(chat,"➕ متن کامل کانفیگ جدید را در یک پیام بفرست. برای لغو /cancel را بزن.")
                 answer_callback(query["id"],"منتظر متن کانفیگ"); return
+            if data.startswith("admin:cfgusage:"):
+                sid=int(data.rsplit(":",1)[1])
+                state=USER_STATE.setdefault(str(chat),{}); state["admin_usage_step"]="used_gb"; state["admin_usage_id"]=sid; save_user_state()
+                send(chat,f"📊 مقدار مصرف‌شده اشتراک #{sid} را به گیگابایت وارد کن.\nمثال: 3.5")
+                answer_callback(query["id"],"منتظر مقدار مصرف"); return
             if data.startswith("admin:cfgedit:"):
                 _,_,kind,item_id=data.split(":",3); admin_config_edit_start(chat,kind,int(item_id)); answer_callback(query["id"],"متن کانفیگ را ارسال کن"); return
             if data.startswith("admin:cfgdel:"):
