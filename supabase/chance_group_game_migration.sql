@@ -44,7 +44,7 @@ begin
   end if;
   select id into room_id from public.chance_group_rooms
     where capacity=p_capacity and stake_points=p_stake and round_id=p_round_id and status='waiting'
-    order by created_at for update skip locked limit 1;
+    order by created_at limit 1 for update skip locked;
   if room_id is null then
     insert into public.chance_group_rooms(capacity,stake_points,round_id,total_pool)
       values(p_capacity,p_stake,p_round_id,0) returning id into room_id;
