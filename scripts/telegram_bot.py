@@ -783,7 +783,8 @@ def admin_panel(chat):
         [{"text":f"🛒 درخواست‌های خرید ({len(pending)})","callback_data":"admin:orders"}],
         [{"text":"👥 مدیریت کاربران","callback_data":"admin:users"}],
         [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"}],
-        [{"text":"📊 آمار ربات","callback_data":"admin:stats"}]
+        [{"text":"📊 آمار ربات","callback_data":"admin:stats"}],
+        [{"text":"📦 مدیریت کانفیگ‌ها و موجودی","callback_data":"admin:stock"}]
     ]}
     send(chat,"\\n".join(lines),markup)
 
