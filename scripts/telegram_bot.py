@@ -525,6 +525,57 @@ def chance_home(chat,user):
         print(f"Chance game display failed: {type(exc).__name__}: {exc}",flush=True)
         send(chat,"⚠️ بازی شانس آماده نیست. مطمئن شو migration بازی در Supabase اجرا شده است.")
 
+
+def chance_admin_settings():
+    rows=db("chance_admin_settings",params={"id":"eq.1","select":"group_entry_points","limit":"1"})
+    return rows[0] if rows else {"group_entry_points":10}
+
+def chance_admin_panel(chat):
+    cfg=chance_admin_settings()
+    waiting=db("chance_group_rooms",params={"status":"eq.waiting","select":"id","limit":"1000"})
+    running=db("chance_group_rooms",params={"status":"eq.matched","select":"id","limit":"1000"})
+    finished=db("chance_group_rooms",params={"status":"in.(settled,cancelled)","select":"id","limit":"1000"})
+    send(chat,
+      "🎯 مدیریت بازی شانس\n━━━━━━━━━━━━━━\n"
+      f"ورودی پیش‌فرض مسابقات گروهی: {int(cfg.get('group_entry_points') or 10):,} امتیاز رایگان\n"
+      f"در صف انتظار: {len(waiting)} اتاق\nدر حال اجرا: {len(running)} اتاق\nپایان‌یافته/لغوشده: {len(finished)} اتاق\n\n"
+      "امتیازهای این بازی رایگان‌اند و به کیف پول پولی متصل نیستند.",
+      {"inline_keyboard":[
+        [{"text":"✏️ تغییر مبلغ ورود مسابقات","callback_data":"admin:chance:entry"}],
+        [{"text":f"⏳ صف انتظار ({len(waiting)})","callback_data":"admin:chance:rooms:waiting"}],
+        [{"text":f"▶️ مسابقات در حال اجرا ({len(running)})","callback_data":"admin:chance:rooms:matched"}],
+        [{"text":f"🏁 برندگان و بازندگان ({len(finished)})","callback_data":"admin:chance:rooms:settled"}],
+        [{"text":"👤 مشاهده/ویرایش امتیاز بازیکن","callback_data":"admin:chance:player"}],
+        [{"text":"⬅️ پنل مدیریت","callback_data":"admin:home"}]
+      ]})
+
+def chance_admin_rooms(chat,status):
+    labels={"waiting":"⏳ صف انتظار","matched":"▶️ در حال اجرا","settled":"🏁 نتایج مسابقات"}
+    rows=db("chance_group_rooms",params={"status":f"eq.{status}","select":"id,capacity,stake_points,total_pool,round_id,created_at,ends_at,result_bucket","order":"created_at.desc","limit":"15"})
+    if not rows:
+        send(chat,f"{labels.get(status,status)}: موردی پیدا نشد.",{"inline_keyboard":[[{"text":"⬅️ مدیریت بازی شانس","callback_data":"admin:chance"}]]}); return
+    for room in rows:
+        players=db("chance_group_players",params={"room_id":f"eq.{room['id']}","select":"telegram_id,prediction_bucket,payout_points","order":"joined_at.asc","limit":"100"})
+        lines=[f"{labels.get(status,status)} | اتاق #{room['id']}",
+          f"ظرفیت: {len(players)}/{room['capacity']} | ورودی: {int(room['stake_points']):,} امتیاز",
+          f"مجموع امتیازها: {int(room.get('total_pool') or 0):,} | دور: #{room.get('round_id')}"]
+        if room.get("ends_at"): lines.append(f"پایان: {fmt_date(room.get('ends_at'))}")
+        if status=="settled" and room.get("result_bucket") is not None:
+            lines.append(f"نتیجه: {CHANCE_BUCKETS[int(room['result_bucket'])]}")
+        lines.append("بازیکنان:")
+        for p in players:
+            pred=CHANCE_BUCKETS[int(p["prediction_bucket"])] if p.get("prediction_bucket") is not None else "بدون پیش‌بینی"
+            outcome=("برنده" if int(p.get("payout_points") or 0)>0 else "بازنده/بدون جایزه") if status=="settled" else "در انتظار"
+            lines.append(f"• {p['telegram_id']} | {pred} | {outcome} | دریافتی: {int(p.get('payout_points') or 0)}")
+        send(chat,"\n".join(lines))
+    send(chat,"برای برگشت به مدیریت بازی از دکمه زیر استفاده کن.",{"inline_keyboard":[[{"text":"⬅️ مدیریت بازی شانس","callback_data":"admin:chance"}]]})
+
+def chance_admin_player_start(chat):
+    state=USER_STATE.setdefault(str(chat),{})
+    state["chance_admin_step"]="player"
+    save_user_state()
+    send(chat,"شناسه تلگرام بازیکن و مقدار تغییر امتیاز را با | جدا کن.\nمثال افزایش: 123456|50\nمثال کاهش: 123456|-20\nبرای لغو /cancel را بفرست.")
+
 def chance_group_menu(chat):
     caps=[2,4,10,20,50,100]
     markup={"inline_keyboard":[[{"text":f"👥 مسابقه {n} نفره","callback_data":f"chance:group:cap:{n}"}] for n in caps]+[[{"text":"🔙 بازگشت","callback_data":"chance:home"}]]}
@@ -1119,7 +1170,7 @@ def admin_panel(chat):
         [{"text":"📦 کانفیگ‌ها و موجودی","callback_data":"admin:stock"},{"text":"🔨 مزایده‌ها","callback_data":"admin:auctions"}],
         [{"text":"⚙️ تنظیمات و پشتیبانی","callback_data":"admin:settings"},{"text":"📊 آمار ربات","callback_data":"admin:stats"}],
         [{"text":"💰 درخواست‌های شارژ کیف پول","callback_data":"admin:topups"}],
-        [{"text":"🛍 مدیریت بازار اکانت‌ها","callback_data":"admin:market"}],
+        [{"text":"🛍 مدیریت بازار اکانت‌ها","callback_data":"admin:market"}],\n        [{"text":"🎯 مدیریت شرط‌بندی و امتیازها","callback_data":"admin:chance"}],
         [{"text":"🧩 راهنمای مدیریت همه بخش‌ها","callback_data":"admin:guide"}]
     ]}
     send(chat,"\n".join(lines),markup)
@@ -1495,7 +1546,34 @@ def handle_message(message):
             return
         return
     if chance_group_submit_stake(chat,text): return
-    if chance_submit_bet(chat,text): return\n    if state.get("admin_usage_step")=="used_gb":
+    if chance_submit_bet(chat,text): return\n    if state.get("chance_admin_step"):
+        if not is_primary_admin(chat):
+            state.pop("chance_admin_step",None); save_user_state(); send(chat,"⛔ فقط مدیر اصلی مجاز است."); return
+        step=state.get("chance_admin_step")
+        if text=="/cancel":
+            state.pop("chance_admin_step",None); save_user_state(); send(chat,"عملیات لغو شد."); return
+        try:
+            if step=="entry":
+                value=int(text.replace(",","").replace("٬","").strip())
+                if not 1<=value<=1000: raise ValueError("range")
+                db("chance_admin_settings","PATCH",{"id":"eq.1"},{"group_entry_points":value,"updated_at":datetime.now(timezone.utc).isoformat()},"return=minimal")
+                state.pop("chance_admin_step",None); save_user_state()
+                send(chat,f"✅ مبلغ ورود مسابقات گروهی روی {value:,} امتیاز تنظیم شد.")
+                chance_admin_panel(chat); return
+            if step=="player":
+                parts=text.split("|",1)
+                if len(parts)!=2 or not parts[0].strip(): raise ValueError("format")
+                tid=parts[0].strip(); delta=int(parts[1].replace(",","").replace("٬","").strip())
+                result=db_rpc("chance_admin_adjust_points",{"p_telegram_id":tid,"p_delta":delta,"p_admin_telegram_id":str(chat),"p_reason":"تغییر امتیاز از پنل مدیریت"})
+                if not result.get("ok"): send(chat,"⛔ "+str(result.get("error","تغییر امتیاز انجام نشد"))); return
+                state.pop("chance_admin_step",None); save_user_state()
+                send(chat,f"✅ امتیاز بازیکن {tid} تغییر کرد.\nموجودی جدید: {int(result.get('points') or 0):,} امتیاز")
+                try: send(tid,f"ℹ️ امتیاز بازی شما توسط مدیریت تغییر کرد. موجودی جدید: {int(result.get('points') or 0):,}")
+                except Exception: pass
+                chance_admin_panel(chat); return
+        except Exception:
+            send(chat,"⛔ ورودی نامعتبر است. عدد معتبر وارد کن یا /cancel بزن."); return
+    if state.get("admin_usage_step")=="used_gb":
         if text=="/cancel":
             state.pop("admin_usage_step",None); state.pop("admin_usage_id",None); save_user_state()
             send(chat,"ثبت مصرف لغو شد."); return
@@ -1816,6 +1894,19 @@ def handle_callback(query):
             if not is_primary_admin(chat) and data not in ("admin:home", "admin:orders") and not data.startswith(("admin:approve:", "admin:reject:")):
                 answer_callback(query["id"], "این بخش فقط برای مدیر اصلی فعال است")
                 return
+            if data == "admin:chance":
+                chance_admin_panel(chat); answer_callback(query["id"],"مدیریت بازی شانس"); return
+            if data == "admin:chance:entry":
+                state=USER_STATE.setdefault(str(chat),{}); state["chance_admin_step"]="entry"; save_user_state()
+                current=int(chance_admin_settings().get("group_entry_points") or 10)
+                send(chat,f"مبلغ ورود جدید را از ۱ تا ۱۰۰۰ امتیاز رایگان وارد کن.\nمبلغ فعلی: {current}\nبرای لغو /cancel را بفرست.")
+                answer_callback(query["id"],"منتظر مبلغ جدید"); return
+            if data.startswith("admin:chance:rooms:"):
+                status=data.rsplit(":",1)[1]
+                if status not in ("waiting","matched","settled"): answer_callback(query["id],"وضعیت نامعتبر"); return
+                chance_admin_rooms(chat,status); answer_callback(query["id"],"فهرست مسابقات"); return
+            if data == "admin:chance:player":
+                chance_admin_player_start(chat); answer_callback(query["id"],"شناسه بازیکن را وارد کن"); return
             if data == "admin:topups":
                 admin_command(chat,"/topups"); answer_callback(query["id"],"درخواست‌های شارژ"); return
             if data == "admin:market":
