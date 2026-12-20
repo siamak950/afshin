@@ -25,7 +25,7 @@ begin
  select coalesce(jsonb_agg(jsonb_build_object('username',username,'role',role)
    order by case when role='owner' then 0 else 1 end, username),'[]'::jsonb)
  into outv from public.game_profiles
- where status='active' and id<>auth.uid();
+ where status='active' and id<>auth.uid() and role in ('player','owner');
  return outv;
 end $$;
 
