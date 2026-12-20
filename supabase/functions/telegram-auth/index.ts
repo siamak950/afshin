@@ -29,15 +29,13 @@ async function validateInitData(raw:string, botToken:string) {
   const secret=await hmac(new TextEncoder().encode("WebAppData"),botToken);
   const expected=hex(await hmac(secret,pairs.join("\n")));
   if(!safeEqual(expected,hash.toLowerCase())) throw new Error("telegram_signature_invalid");
-  const authDate=Number(p.get("auth_date"));
-  const now=Math.floor(Date.now()/1000);
+  const authDate=Number(p.get("auth_date")), now=Math.floor(Date.now()/1000);
   if(!Number.isFinite(authDate)||authDate>now+60||now-authDate>3600) throw new Error("telegram_auth_data_expired");
   const userRaw=p.get("user");
   if(!userRaw) throw new Error("telegram_user_missing");
   const user=JSON.parse(userRaw);
   if(!Number.isSafeInteger(user.id)||user.id<=0) throw new Error("telegram_user_id_invalid");
   const username=String(user.username||"").replace(/^@/,"").toLowerCase();
-  if(!/^[a-z][a-z0-9_]{4,31}$/.test(username)) throw new Error("telegram_username_required");
   return {id:user.id,username,first_name:String(user.first_name||"").slice(0,80),last_name:String(user.last_name||"").slice(0,80)};
 }
 
@@ -46,6 +44,10 @@ Deno.serve(async req => {
   if(req.method!=="POST") return json({error:"method_not_allowed"},405);
   try {
     const body=await req.json().catch(()=>({}));
+    const action=String(body.action||"");
+    const password=String(body.password||"");
+    if(action!=="register"&&action!=="login") return json({error:"invalid_action"},400);
+    if(password.length<8||password.length>128) return json({error:"password_must_be_8_to_128_characters"},400);
     const botToken=Deno.env.get("TELEGRAM_BOT_TOKEN")||"";
     const url=Deno.env.get("SUPABASE_URL")||"";
     const secretBag=Deno.env.get("SUPABASE_SECRET_KEYS")||"";
@@ -57,48 +59,50 @@ Deno.serve(async req => {
     if(!botToken||!url||!serviceKey||!publishable) return json({error:"server_secrets_not_configured"},500);
     const tg=await validateInitData(String(body.initData||""),botToken);
     const admin=createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
-    const email=`tg_${tg.id}@telegram.invalid`;
-    const password=hex(crypto.getRandomValues(new Uint8Array(32)))+"Aa9!";
-    let profile:any=null;
-    const lookup=await admin.from("game_profiles").select("id,username,role,status,coins").eq("telegram_user_id",tg.id).maybeSingle();
+    const email="tg_"+tg.id+"@telegram.invalid";
+    const lookup=await admin.from("game_profiles").select("id,username,role,status,coins,telegram_user_id").eq("telegram_user_id",tg.id).maybeSingle();
     if(lookup.error) throw new Error("profile_lookup_failed:"+lookup.error.message);
-    profile=lookup.data;
+    let profile:any=lookup.data;
     let authId:string;
-    if(!profile) {
-      const created=await admin.auth.admin.createUser({
-        email,password,email_confirm:true,
-        user_metadata:{username:tg.username,display_name:[tg.first_name,tg.last_name].filter(Boolean).join(" "),telegram_user_id:tg.id}
-      });
-      if(created.error) throw new Error("account_create_failed:"+created.error.message);
-      authId=created.data.user.id;
-      const wait=await admin.from("game_profiles").select("id,username,role,status,coins").eq("id",authId).single();
-      if(wait.error) throw new Error("profile_bootstrap_failed:"+wait.error.message);
-      profile=wait.data;
-    } else {
-      authId=profile.id;
-      const updated=await admin.auth.admin.updateUserById(authId,{password,user_metadata:{
-        username:tg.username,display_name:[tg.first_name,tg.last_name].filter(Boolean).join(" "),telegram_user_id:tg.id
-      }});
-      if(updated.error) throw new Error("account_refresh_failed:"+updated.error.message);
-      const sync=await admin.from("game_profiles").update({username:tg.username,display_name:[tg.first_name,tg.last_name].filter(Boolean).join(" ")}).eq("id",authId);
-      if(sync.error) throw new Error("profile_sync_failed:"+sync.error.message);
-      const fresh=await admin.from("game_profiles").select("id,username,role,status,coins").eq("id",authId).single();
-      if(fresh.error) throw new Error("profile_read_failed:"+fresh.error.message);
-      profile=fresh.data;
-    }
-    // Promote the owner only by immutable Telegram numeric ID, never by mutable username.
     const ownerTelegramId=Deno.env.get("OWNER_TELEGRAM_ID")||"";
+    if(action==="register") {
+      if(!/^[a-z][a-z0-9_]{4,31}$/.test(tg.username)) return json({error:"telegram_username_required"},400);
+      if(!profile) {
+        const created=await admin.auth.admin.createUser({
+          email,password,email_confirm:true,
+          user_metadata:{username:tg.username,display_name:[tg.first_name,tg.last_name].filter(Boolean).join(" "),telegram_user_id:tg.id}
+        });
+        if(created.error) throw new Error("account_create_failed:"+created.error.message);
+        authId=created.data.user.id;
+        const wait=await admin.from("game_profiles").select("id,username,role,status,coins,telegram_user_id").eq("id",authId).single();
+        if(wait.error) throw new Error("profile_bootstrap_failed:"+wait.error.message);
+        profile=wait.data;
+      } else {
+        authId=profile.id;
+        const updated=await admin.auth.admin.updateUserById(authId,{password});
+        if(updated.error) throw new Error("account_password_setup_failed:"+updated.error.message);
+      }
+    } else {
+      if(!profile) return json({error:"account_not_registered"},404);
+      authId=profile.id;
+    }
     if(ownerTelegramId && String(tg.id)===ownerTelegramId) {
       const own=await admin.from("game_profiles").update({role:"owner",status:"active"}).eq("id",authId);
       if(own.error) throw new Error("owner_bootstrap_failed:"+own.error.message);
-      profile.role="owner"; profile.status="active";
+      profile.role="owner";profile.status="active";
     }
     const client=createClient(url,publishable,{auth:{autoRefreshToken:false,persistSession:false}});
     const signed=await client.auth.signInWithPassword({email,password});
-    if(signed.error||!signed.data.session) throw new Error("session_issue_failed:"+(signed.error?.message||"no_session"));
+    if(signed.error||!signed.data.session) {
+      if(action==="register") throw new Error("session_issue_failed:"+(signed.error?.message||"no_session"));
+      return json({error:"invalid_password"},401);
+    }
+    const fresh=await admin.from("game_profiles").select("id,username,role,status,coins,telegram_user_id").eq("id",authId).single();
+    if(fresh.error) throw new Error("profile_read_failed:"+fresh.error.message);
+    profile=fresh.data;
     return json({
       session:signed.data.session,
-      profile:{id:profile.id,telegram_user_id:tg.id,username:tg.username,role:profile.role,status:profile.status,coins:profile.coins}
+      profile:{id:profile.id,telegram_user_id:profile.telegram_user_id,username:profile.username,role:profile.role,status:profile.status,coins:profile.coins}
     });
   } catch(e) {
     const message=e instanceof Error?e.message:"unknown_error";
