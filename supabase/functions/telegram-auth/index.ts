@@ -2,8 +2,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-api-version",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Max-Age": "86400",
+  "Vary": "Origin",
 };
 const json = (body: unknown, status=200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type":"application/json" } });
@@ -40,7 +42,7 @@ async function validateInitData(raw:string, botToken:string) {
 }
 
 Deno.serve(async req => {
-  if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
+  if(req.method==="OPTIONS") return new Response(null,{status:204,headers:cors});
   if(req.method!=="POST") return json({error:"method_not_allowed"},405);
   try {
     const body=await req.json().catch(()=>({}));
