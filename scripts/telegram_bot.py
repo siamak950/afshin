@@ -927,13 +927,8 @@ def ai_chat_reply(chat, prompt):
 
 def menu():
     return {"keyboard":[
-        [{"text":"🔐 ورود / ثبت‌نام مشتری"},{"text":"🛡 ورود مدیر"}],
-        [{"text":"🤖 چت با هوش مصنوعی"}],
-        [{"text":"🎮 لیوان و توپ","web_app":{"url":"https://siamak950.github.io/afshin/"}}],
         [{"text":"🌐 بخش اینترنت"}],
-        [{"text":"🎯 شرط‌بندی"}],
-        [{"text":"🛍 بخش فروش"}],
-        [{"text":"🚪 خروج از حساب"}]
+        [{"text":"🎮 لیوان و توپ","web_app":{"url":"https://siamak950.github.io/afshin/"}}]
     ],"resize_keyboard":True,"is_persistent":True}
 
 def internet_menu(chat):
@@ -2130,36 +2125,29 @@ def handle_message(message):
     if is_user_blocked(user.get("id")):
         send(chat,"⛔ دسترسی شما به ربات توسط مدیریت غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیر.")
         return
-    if text.startswith("/adminadd ") and str(chat) == ADMIN_ID:
-        try: api("deleteMessage", {"chat_id":chat, "message_id":message.get("message_id")}, timeout=10)
-        except Exception: pass
-    if text.startswith(("/admin","/stats","/user","/stock","/addproduct","/addstock","/approve","/reject","/setusage","/setsupport","/setwalletcard","/topups")):
-        admin_command(chat,text); return
-    # Create or refresh a profile only when the database is configured.
+    # Only the Internet section remains enabled; unrelated modules are no longer routed.
+    if text.startswith(("/admin","/stats","/user","/stock","/addproduct","/addstock","/approve","/reject","/setusage","/setsupport","/setwalletcard","/topups","/chance","/market","/auction")):
+        send(chat,"این بخش در نسخه فعلی غیرفعال شده است.",menu()); return
     if db_ready(): profile_for(user)
-    known_actions = {"🌐 بخش اینترنت","🎯 شرط‌بندی","🏷 مناقصه‌ها","🔙 بازگشت به منوی اصلی","🛒 فروش بسته‌های اینترنتی","👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","🛰 پروکسی تلگرام","🎲 بازار شانس","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/help","راهنما","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
+    known_actions = {"🌐 بخش اینترنت","🔙 بازگشت به منوی اصلی","🛒 فروش بسته‌های اینترنتی","👤 حساب کاربری من","🛒 فروشگاه","📦 خریدهای من","📡 اشتراک‌های فعال","📥 دریافت کانفیگ","📥 دریافت کانفیگ رایگان","🛰 دریافت پروکسی رایگان","🛰 پروکسی تلگرام","📊 حجم و زمان باقی‌مانده","📞 پشتیبانی","/me","/account","/shop","/orders","/subscriptions","/usage","/configs","/config","/proxies","/proxy"}
     log_event(user, "message", {"label": text if text in known_actions else "پیام متنی"})
     normalized=text.lower()
-    if normalized in ("🤖 چت با هوش مصنوعی","/ai"): ai_chat_start(chat)
-    elif normalized in ("🌐 بخش اینترنت",): internet_menu(chat)
-    elif normalized in ("🔙 بازگشت به منوی اصلی",): send(chat,"منوی اصلی:",menu())
+    if normalized == "🌐 بخش اینترنت": internet_menu(chat)
+    elif normalized == "🔙 بازگشت به منوی اصلی": send(chat,"منوی اصلی:",menu())
     elif normalized in ("📥 دریافت کانفیگ رایگان","📥 دریافت کانفیگ","/configs","/config"): config_menu(chat)
     elif normalized in ("🛰 دریافت پروکسی رایگان","🛰 پروکسی تلگرام","/proxies","/proxy"): proxy_menu(chat)
     elif normalized in ("👤 حساب کاربری من","/me","/account"): account(chat,user)
     elif normalized in ("💰 کیف پول","/wallet"): wallet_page(chat,user)
     elif normalized in ("🔄 تعویض کانفیگ","/changeconfig"): config_change_start(chat,user)
     elif normalized in ("🛒 فروش بسته‌های اینترنتی","🛒 فروشگاه","/shop"): shop(chat)
-    elif normalized in ("🛍 بخش فروش","🛍 بازار اکانت‌ها","/market"): digital_market(chat)
-    elif normalized in ("🎯 شرط‌بندی","🎲 بازار شانس","/chance"): chance_home(chat,user)
     elif normalized in ("📦 خریدهای من","/orders"): my_orders(chat,user)
-    elif normalized in ("📡 اشتراک‌های فعال","/subscriptions"): subscriptions(chat,user)
-    elif normalized in ("📊 حجم و زمان باقی‌مانده","/usage"): subscriptions(chat,user)
+    elif normalized in ("📡 اشتراک‌های فعال","/subscriptions","📊 حجم و زمان باقی‌مانده","/usage"): subscriptions(chat,user)
     elif normalized in ("📞 پشتیبانی","/support"):
         rows=db("bot_settings",params={"key":"eq.support_username","select":"value","limit":"1"}) if db_ready() else []
         handle=(rows[0].get("value") if rows else "@tootayana").lstrip("@")
         support_markup={"inline_keyboard":[[{"text":"💬 گفت‌وگو با پشتیبانی","url":f"https://t.me/{handle}"}]]}
         send(chat,"برای ارتباط مستقیم با پشتیبانی روی دکمه زیر بزن:",support_markup)
-    elif normalized in ("/help","راهنما"): send(chat,"از منوی پایین برای حساب، فروشگاه و اشتراک‌ها استفاده کن.",menu())
+    elif normalized in ("/help","راهنما"): send(chat,"از منوی پایین بخش اینترنت یا بازی لیوان و توپ را انتخاب کن.",menu())
     else: send(chat,"از دکمه‌های منو استفاده کن یا /start را بزن.",menu())
 
 def handle_callback(query):
@@ -2585,20 +2573,9 @@ def main():
     print("Database mode: " + ("connected credentials configured" if db_ready() else "DISABLED (bot runs without database)"))
     print("Authenticated as @"+me.get("username","unknown"))
     commands=[
-      {"command":"start","description":"شروع و ساخت حساب کاربری"},
-      {"command":"shop","description":"فروشگاه اشتراک‌ها"},
-      {"command":"configs","description":"دریافت کانفیگ‌ها"},
-      {"command":"proxies","description":"دریافت پروکسی تلگرام"},
-      {"command":"me","description":"حساب کاربری من"},
-      {"command":"orders","description":"خریدهای من"},
-      {"command":"subscriptions","description":"اشتراک‌های فعال"},
-      {"command":"usage","description":"حجم و زمان باقی‌مانده"},
-      {"command":"admin","description":"پنل مدیریت"},
-      {"command":"adminadd","description":"افزودن حساب مدیر (مدیر اصلی)"},
-      {"command":"adminremove","description":"حذف دسترسی مدیر (مدیر اصلی)"},
-      {"command":"adminapprove","description":"تأیید ثبت‌نام مدیر (مدیر اصلی)"},
-      {"command":"stats","description":"گزارش آماری مدیریت"},
-      {"command":"user","description":"گزارش فعالیت یک کاربر"}
+      {"command":"start","description":"نمایش منوی اصلی"},
+      {"command":"configs","description":"دریافت کانفیگ اینترنت"},
+      {"command":"proxies","description":"دریافت پروکسی اینترنت"}
     ]
     api("setMyCommands",{"commands":json.dumps(commands,ensure_ascii=False),"language_code":"fa"})
     offset=int(OFFSET_FILE.read_text().strip()) if OFFSET_FILE.exists() and OFFSET_FILE.read_text().strip().isdigit() else 0
