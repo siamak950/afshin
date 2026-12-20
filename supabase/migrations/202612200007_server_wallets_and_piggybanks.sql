@@ -192,7 +192,7 @@ begin
        set balance=balance+lost_total,updated_at=now()
      where bank_type='loss';
     insert into public.game_piggybank_ledger(bank_type,delta,player_id,actor_id,reason)
-    select 'loss',-r.bet,user_id,user_id,'game_loss'
+    select 'loss',r.bet,user_id,user_id,'game_loss'
       from public.game_room_players
      where room_id=p_room and ready and cup<>outcome_value;
   end if;
