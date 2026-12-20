@@ -192,6 +192,11 @@ function step(g){const b=g.b,ev=[];b.vy+=.05;b.x+=b.vx;b.y+=b.vy;b.vx*=.996;
  return ev}
 function frame(){requestAnimationFrame(frame);const n=Date.now();
  for(const g of games){
+  if(g.serverMode){
+   if(g.ph==='drop'&&g.serverCup!=null){const t=Math.min(1,(n-g.animStart)/2600),ease=t*t*(3-2*t),targetX=(g.serverCup+.5)*(W/5);g.b.x=W/2+(targetX-W/2)*ease+Math.sin(t*Math.PI*8)*(1-t)*13;g.b.y=24+(H-50)*ease;if(t>=1){g.b.x=targetX;g.b.y=H-24;g.land=g.serverCup;g.ph='res';g.t=n;g.win=g.serverPrize?[g.pl[0]]:[];g.dead=false;g.pl[0].gain=g.serverPrize;g.chat.push({n:'سیستم',m:g.serverPrize?'🏆 برنده شدی! ۴۰ سکه به موجودی سرور اضافه شد.':'این دور باختی؛ ۱۰ سکه به قلک باخت‌ها منتقل شد.'});if(g.serverPrize)burst();}}
+   else if(g.ph==='res'&&n-g.t>4500){g.ph='bet';g.t=n;g.pl.forEach(p=>{p.rdy=false;p.cup=null;p.gain=0});g.serverCup=null;g.serverPrize=0;g.land=null;g.win=[];g.b=null;const b=$('#jn');if(b){b.disabled=false;b.textContent='▶️ ثبت شرط و شروع'}const sc=$('#scp');if(sc)sc.textContent='—';const jm=$('#jm');if(jm)jm.textContent='برای دور بعد یک لیوان انتخاب کن.';}
+   g.last=n;continue;
+  }
   if(g.ph=='bet'&&g.pl.every(p=>!p.h||p.rdy)&&g.pl.every(p=>p.cup!=null)&&n-g.t>(g.pl.some(p=>p.h)?600:8000))startDrop(g);
   else if(g.ph=='drop'){g.acc+=Math.min(n-g.last,50)*(g.b&&g.b.y>CT-50?.45:1);while(g.acc>=8&&g.ph=='drop'){g.acc-=8;const ev=step(g);if(g===watch)ev.forEach(e=>SND[e]())}}
   else if(g.ph=='res'&&n-g.t>5000){g.seed=u32();g.sup=pk(g);g.gold=ri(g.k);g.dead=false;g.ph='bet';g.t=n;g.pl.forEach(p=>{p.rdy=!p.h;p.gain=0;if(!p.h){p.cup=ri(g.k)}})}
@@ -328,20 +333,40 @@ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'
  $('#loginPass').addEventListener('keydown',e=>{if(e.key==='Enter')$('#loginBtn').click()});
  $('#regPass2').addEventListener('keydown',e=>{if(e.key==='Enter')$('#registerBtn').click()});
 }
-function vLobby(){let size=5;const a=$('#app');a.className='';a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><h3>🎮 انتخاب بازی</h3><div class="seg" id="sz">${[1,2,5,10].map(n=>`<button data-n="${n}"${n==5?' class="on"':''}>${n==1?'تک‌نفره':n+' نفره'}</button>`).join('')}</div><div class="msg" id="mi" style="max-width:none"></div><button id="fd">✅ تایید و ورود به بازی</button><div class="msg" id="qs"></div><div class="mu" style="text-align:center">جدول برترین‌ها، ظاهر، سقف شرط و قوانین در منوی ☰</div></div></div>`;
- mkDr([['🏆 برترین‌ها','<div class="seg" id="lbt"><button class="on" data-d="1">امروز</button><button data-d="7">این هفته</button></div><div id="lbl" class="mu"></div>'],['🎨 ظاهر','<div id="sks" class="mu"></div>'],['🛡️ سقف شرط',`<div class="mu">حداکثر سکه‌ای که در یک روز شرط می‌بندید (۰ = بدون سقف).</div><div class="row"><input id="cap" type="number" min="0" placeholder="۰ = بدون سقف" value="${me.cap||''}"><button class="g" id="capb">ثبت</button></div><div class="mu" id="capm">${me.cap?'سقف فعلی: '+me.cap+' سکه در روز':''}</div>`],['ℹ️ قوانین','<div class="mu">ضریب و سکه‌ی شرط هر نوع بازی از قبل مشخص است و با تایید شما وارد بازی می‌شوید.</div><div class="mu">سه فنر قرمز پایین صفحه توپ را به بالا پرتاب می‌کنند؛ اگر توپ به میخ‌های سقف بخورد نابود می‌شود و کسی برنده نیست.</div><div class="mu">🔥 لیوان طلایی هر دور جایزه‌ی دو برابر دارد.</div><div class="mu">سکه‌ها فقط برای سرگرمی داخل بازی‌اند و ارزش نقدی ندارند؛ قابل برداشت یا تبدیل به پول نیستند.</div>'],...PP(),['🔗 دعوت',IH()]]);bindTop();lbInit();pInit();iInit();
- const sh=()=>{const m=modeOf(size);$('#mi').innerHTML=(size==1?'تک‌نفره · ۵ لیوان':size+' نفره · ۱۰ لیوان')+'<br>شرط: <b class="coin">'+m.bet+'</b> سکه · ضریب: <b class="coin">×'+m.mult+'</b> · جایزه: <b class="coin">'+Math.round(m.bet*m.mult)+'</b> سکه<br>فنرهای قوی: ۳'};sh();if(PEND){size=PEND.n;[...$('#sz').children].forEach(b=>b.classList.toggle('on',+b.dataset.n==size));sh();$('#qs').textContent='🔗 دعوت به مسابقه‌ی '+size+' نفره (اتاق '+PEND.room+') — «تایید و ورود» را بزنید'}
- $('#sz').onclick=e=>{const n=+e.target.dataset.n;if(!n||Q)return;size=n;[...$('#sz').children].forEach(b=>b.classList.toggle('on',b==e.target));sh()};
- $('#fd').onclick=()=>{if(Q){clearInterval(Q.i);Q=null;$('#fd').textContent='✅ تایید و ورود به بازی';return $('#qs').textContent=''}
-  const m=modeOf(size);if(me.coins<m.bet)return $('#qs').textContent='سکه کافی ندارید. این نسخه فقط امتیاز نمایشی دارد؛ برای ادامه از مدیر دمو امتیاز بگیرید.';
-  if(size==1){watch=mk(1,[me.n]);return vGame()}
-  Q={n:1};$('#fd').textContent='لغو جستجو';$('#qs').textContent='1 از '+size+' نفر پیدا شد...';
-  Q.i=setInterval(()=>{Q.n++;$('#qs').textContent=Q.n+' از '+size+' نفر پیدا شد...';if(Q.n>=size){clearInterval(Q.i);Q=null;watch=mk(size,[me.n]);if(PEND&&PEND.n==size)watch.room=PEND.room;vGame()}},900)}}
-function vGame(){const g=watch;try{history.pushState({d:1},'')}catch(e){}shell([['🥛 بازی',`<div class="c"><h3>🎯 شرایط این بازی</h3><div class="mu">شرط: <b class="coin">${g.bt}</b> سکه · ضریب: <b class="coin">×${g.m}</b> · جایزه: <b class="coin">${Math.round(g.bt*g.m)}</b> سکه<br>${g.k} لیوان · فنرهای قوی: ${supN(g.m)}<br>🔥 لیوان طلایی هر دور: جایزه دو برابر${g.room?'<br>🔗 اتاق دعوت: '+esc(g.room):''}</div><h3 style="margin-top:8px">🥛 لیوان خود را انتخاب کنید</h3><div class="mu">روی لیوان در صفحه بزنید · انتخاب شما: <b id="scp">—</b></div><div class="cg" id="cg">${Array.from({length:g.k},(_,i)=>`<button data-c="${i}">${i+1}</button>`).join('')}</div><div class="mu">بازی وقتی شروع می‌شود که همه‌ی بازیکنان لیوان‌شان را انتخاب و استارت کنند.</div><div class="row"><button class="r" id="lv">خروج از بازی</button></div></div>`]],`<button id="jn">▶️ استارت</button><button class="g" data-o="0">🥛</button><button class="g" data-o="1">👥</button><button class="g" data-o="2">💬</button>`);
- const ok=()=>{const p=mp();return p&&watch.ph=='bet'&&!p.rdy?p:null};
- $('#lv').onclick=()=>{leave();vLobby()};$('#cg').onclick=e=>{const b=e.target.closest('[data-c]'),p=ok();if(b&&p)p.cup=+b.dataset.c};
- $('#jn').onclick=()=>{const p=ok(),m=t=>$('#jm').textContent=t;if(!p)return;if(p.cup==null)return m('لیوان را انتخاب کنید');if(me.coins<g.bt)return m('سکه کافی ندارید؛ این نسخه فقط امتیاز نمایشی دارد؛ برای ادامه از مدیر دمو امتیاز بگیرید.');const d=new Date().toDateString();if(me.spd!=d){me.spd=d;me.sp=0}if(me.cap&&me.sp+g.bt>me.cap)return m('به سقف شرط روزانه‌ی خود رسیده‌اید');me.sp+=g.bt;me.coins-=g.bt;p.rdy=true;save();m('')};
- $('#cv').onpointerdown=e=>{const p=ok(),r=e.target.getBoundingClientRect();if(!p||(e.clientY-r.top)/r.height*H<CT-30)return;p.cup=Math.min(g.k-1,Math.max(0,Math.floor((e.clientX-r.left)/r.width*g.k)))}}
+function vLobby(){
+ const size=1,serverBet=10,serverMult=4;
+ const a=$('#app');a.className='';
+ a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><h3>🎮 انتخاب بازی</h3><div class="seg"><button class="on" disabled>تک‌نفره · آنلاین</button><button disabled title="به‌زودی">۲ نفره · به‌زودی</button><button disabled title="به‌زودی">۵ نفره · به‌زودی</button><button disabled title="به‌زودی">۱۰ نفره · به‌زودی</button></div><div class="msg" id="mi" style="max-width:none">شرط ثابت سرور: <b class="coin">${serverBet}</b> سکه · ضریب: <b class="coin">×${serverMult}</b> · جایزه برد: <b class="coin">${serverBet*serverMult}</b> سکه<br>۵ لیوان · نتیجه و موجودی فقط در سرور محاسبه می‌شوند.</div><button id="fd">🎯 ورود به بازی آنلاین</button><div class="msg" id="qs"></div><div class="mu" style="text-align:center">بازی چندنفره پس از اتصال کامل اتاق‌ها فعال می‌شود.</div></div></div>`;
+ mkDr([['🏆 برترین‌ها','<div class="seg" id="lbt"><button class="on" data-d="1">امروز</button><button data-d="7">این هفته</button></div><div id="lbl" class="mu"></div>'],['🎨 ظاهر','<div id="sks" class="mu"></div>'],['ℹ️ قوانین','<div class="mu">در هر دور ۱۰ سکه از موجودی سرور کسر می‌شود. در صورت برد، ۴۰ سکه به موجودی سرور اضافه می‌شود. در صورت باخت، ۱۰ سکه به قلک باخت‌ها منتقل می‌شود.</div><div class="mu">نتیجه، برد، باخت و موجودی توسط Supabase تعیین می‌شوند. انیمیشن گوشی فقط نمایش نتیجه است.</div><div class="mu">سکه‌ها مجازی‌اند و ارزش نقدی ندارند.</div>'],...PP()]);
+ bindTop();lbInit();pInit();
+ $('#fd').onclick=()=>{watch=mk(1,[me.n]);watch.serverMode=true;vGame()};
+}function vGame(){
+ const g=watch;
+ try{history.pushState({d:1},'')}catch(e){}
+ shell([['🥛 بازی',`<div class="c"><h3>🎯 شرایط بازی آنلاین</h3><div class="mu">شرط: <b class="coin">۱۰</b> سکه · ضریب: <b class="coin">×۴</b> · جایزه برد: <b class="coin">۴۰</b> سکه<br>۵ لیوان · نتیجه از سرور دریافت می‌شود.</div><h3 style="margin-top:8px">🥛 لیوان خود را انتخاب کنید</h3><div class="mu">روی لیوان بزنید · انتخاب شما: <b id="scp">—</b></div><div class="cg" id="cg">${Array.from({length:5},(_,i)=>`<button data-c="${i}">${i+1}</button>`).join('')}</div><div class="row"><button class="r" id="lv">⬅️ بازگشت</button></div></div>`]],`<button id="jn">▶️ ثبت شرط و شروع</button><button class="g" data-o="0">🥛</button><button class="g" data-o="1">👥</button><button class="g" data-o="2">💬</button>`);
+ const ok=()=>{const p=mp();return p&&watch.ph==='bet'&&!p.rdy?p:null};
+ $('#lv').onclick=()=>{leave();vLobby()};
+ $('#cg').onclick=e=>{const b=e.target.closest('[data-c]'),p=ok();if(b&&p){p.cup=+b.dataset.c;const sc=$('#scp');if(sc)sc.textContent=p.cup+1}};
+ $('#jn').onclick=async()=>{
+  const p=ok(),m=t=>$('#jm').textContent=t,btn=$('#jn');
+  if(!p)return;
+  if(p.cup==null)return m('ابتدا یکی از پنج لیوان را انتخاب کن.');
+  btn.disabled=true;m('⏳ در حال ثبت شرط و دریافت نتیجه امن از سرور...');
+  try{
+   const raw=await gameRpc('game_play_solo',{p_cup:p.cup});
+   const result=Array.isArray(raw)?raw[0]:raw;
+   if(!result||result.winning_cup===undefined)throw new Error('پاسخ نتیجه بازی از سرور ناقص است.');
+   me.coins=Number(result.player_balance)||0;
+   const cn=$('#cn');if(cn)cn.textContent=me.coins.toLocaleString('fa-IR');
+   p.rdy=true;p.gain=Number(result.prize)||0;
+   g.serverCup=Number(result.winning_cup);g.serverPrize=p.gain;g.serverMode=true;
+   g.ph='drop';g.animStart=Date.now();g.b={x:W/2,y:24,vx:0,vy:0};g.dead=false;g.win=[];
+   g.chat.push({n:'سیستم',m:'✅ شرط در سرور ثبت شد. توپ در حال حرکت است...'});
+   m('🎬 نتیجه ثبت شده است؛ انیمیشن در حال نمایش...');
+  }catch(e){p.rdy=false;g.ph='bet';m('❌ '+(e.message||String(e)));btn.disabled=false}
+ };
+ $('#cv').onpointerdown=e=>{const p=ok(),r=e.target.getBoundingClientRect();if(!p||(e.clientY-r.top)/r.height*H<CT-30)return;p.cup=Math.min(g.k-1,Math.max(0,Math.floor((e.clientX-r.left)/r.width*g.k)));const sc=$('#scp');if(sc)sc.textContent=p.cup+1};
+}
 const mp=()=>watch&&me&&watch.pl.find(p=>p.h&&p.n==me.n);
 async function refreshAnnouncement(){const box=$('#ticker'),txt=$('#tickerText');if(!box||!txt||!authSession?.access_token)return;try{const r=await fetch('https://picnglvztaremrbbcxii.supabase.co/rest/v1/game_announcements?select=message&id=eq.1',{headers:{apikey:'sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb',Authorization:'Bearer '+authSession.access_token}});if(!r.ok)return;const rows=await r.json(),msg=rows&&rows[0]?String(rows[0].message||'').trim():'';txt.textContent=msg;box.classList.toggle('show',!!msg);const inp=$('#announcementInput');if(inp&&document.activeElement!==inp)inp.value=msg;}catch(e){}}
 async function publishAnnouncement(message){if(!authSession?.access_token)throw new Error('نشست مدیر معتبر نیست');const r=await fetch('https://picnglvztaremrbbcxii.supabase.co/rest/v1/game_announcements?on_conflict=id',{method:'POST',headers:{apikey:'sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb',Authorization:'Bearer '+authSession.access_token,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id:1,message,updated_at:new Date().toISOString()})});if(!r.ok){const detail=await r.text().catch(()=> '');throw new Error('HTTP '+r.status+' '+detail.slice(0,350));}const z=$('#announcementStatus');if(z)z.textContent='✅ پیام برای همه منتشر شد';await refreshAnnouncement();}
