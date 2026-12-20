@@ -191,11 +191,21 @@ function login(){
   const er=$('#er'),btn=$('#tglogin');TGAPP=getTGAPP();const initData=getTelegramInitData();if(!initData){er.textContent='اطلاعات ورود تلگرام دریافت نشد. بازی را با همان دکمه «🎮 لیوان و توپ» در گفت‌وگوی خصوصی ربات باز کنید، نه با لینک مستقیم.';return}
   btn.disabled=true;er.textContent='در حال ورود امن...';
   try{
-   const response=await fetch('https://picnglvztaremrbbcxii.supabase.co/functions/v1/telegram-auth',{
-    method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb'},
-    body:JSON.stringify({initData})
-   });
-   const data=await response.json();if(!response.ok)throw new Error(data.error||'ورود ناموفق بود');
+   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),20000);
+   let response,data;
+   try{
+    response=await fetch('https://picnglvztaremrbbcxii.supabase.co/functions/v1/telegram-auth',{
+     method:'POST',mode:'cors',cache:'no-store',signal:controller.signal,
+     headers:{'Content-Type':'application/json','apikey':'sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb'},
+     body:JSON.stringify({initData})
+    });
+    const raw=await response.text();try{data=JSON.parse(raw)}catch{throw new Error('پاسخ سرور قابل‌خواندن نیست (HTTP '+response.status+')')}
+   }catch(net){
+    if(net&&net.name==='AbortError')throw new Error('ارتباط با سرور بیش از ۲۰ ثانیه طول کشید. اتصال اینترنت یا وضعیت Supabase را بررسی کنید.');
+    if(net instanceof TypeError)throw new Error('ارتباط با سرور احراز هویت برقرار نشد (شبکه یا CORS). تابع telegram-auth باید در Supabase فعال و Deploy شده باشد.');
+    throw net;
+   }finally{clearTimeout(timeout)}
+   if(!response.ok)throw new Error(data.error||'ورود ناموفق بود (HTTP '+response.status+')');
    const p=data.profile;if(!p)throw new Error('پروفایل دریافت نشد');
    if(p.status==='pending'){er.textContent='حساب شما ساخته شد و منتظر تأیید مدیر اصلی است.';btn.disabled=false;return}
    if(p.status!=='active'){er.textContent='دسترسی این حساب فعال نیست.';btn.disabled=false;return}
