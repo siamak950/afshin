@@ -284,6 +284,7 @@ function closeDr(){const d=$('#dw');d&&d.classList.remove('open')}
 function fit(){const w=$('#cw'),c=$('#cv');if(!w||!c)return;const k=Math.min(w.clientWidth/360,w.clientHeight/440);if(k>0){const a=Math.floor(360*k)+'px';if(c.style.width!=a){c.style.width=a;c.style.height=Math.floor(440*k)+'px'}}}
 
 const CHAT_GAME_KEY='cup_ball';
+function currentGameChatKey(){return hokmRoomId?'hokm_'+String(hokmRoomId).replace(/-/g,''):CHAT_GAME_KEY;}
 let chatPollTimer=null,chatLastRender='';
 function chatBadge(role){return role==='owner'?'👑 مدیر اصلی':role==='manager'?'🛡️ مدیر':'بازیکن'}
 function renderGameChat(data){
@@ -291,7 +292,7 @@ function renderGameChat(data){
  const messages=Array.isArray(data?.messages)?data.messages:[];
  const requests=Array.isArray(data?.requests)?data.requests:[];
  const signature=JSON.stringify([messages,requests]);
- if(signature===chatLastRender)return;chatLastRender=signature;
+ if(signature===chatLastRender&&box.dataset.rendered==='1')return;chatLastRender=signature;box.dataset.rendered='1';
  const rows=messages.map(m=>{
   const admin=m.role==='owner'||m.role==='manager',own=m.username===me.n;
   return '<div class="m'+(admin?' ad':'')+'" style="text-align:right">'+
@@ -309,7 +310,7 @@ function renderGameChat(data){
 }
 async function refreshGameChat(){
  if(!authSession||(!watch&&!hokmRoomId)||!$('#chat'))return;
- try{const data=await gameRpc('game_chat_snapshot',{p_game_key:CHAT_GAME_KEY});renderGameChat(data)}
+ try{const data=await gameRpc('game_chat_snapshot',{p_game_key:currentGameChatKey()});renderGameChat(data)}
  catch(e){const st=$('#chatStatus');if(st)st.textContent='خطا در دریافت چت: '+(e.message||e)}
 }
 function startGameChat(){
@@ -320,7 +321,7 @@ function startGameChat(){
 async function chatSend(body){
  const clean=String(body||'').trim();if(!clean)return;
  const input=$('#cm'),status=$('#chatStatus');if(input)input.value='';
- try{await gameRpc('game_chat_send_message',{p_game_key:CHAT_GAME_KEY,p_body:clean});await refreshGameChat()}
+ try{await gameRpc('game_chat_send_message',{p_game_key:currentGameChatKey(),p_body:clean});await refreshGameChat()}
  catch(e){if(status)status.textContent='پیام ارسال نشد: '+(e.message||e);else alert(e.message||e)}
 }
 async function chatAction(action,button){
@@ -330,8 +331,8 @@ async function chatAction(action,button){
    const raw=prompt(action==='request'?'چند سکه درخواست می‌کنی؟':'چند سکه برای '+username+' بفرستم؟','50');
    if(raw===null)return;const amount=Math.floor(Number(fa(String(raw))));
    if(!Number.isSafeInteger(amount)||amount<1||amount>100000)return alert('مقدار باید بین ۱ تا ۱۰۰٬۰۰۰ سکه باشد.');
-   if(action==='request')await gameRpc('game_chat_request_coin',{p_game_key:CHAT_GAME_KEY,p_to_username:username,p_amount:amount});
-   else{if(!confirm('انتقال '+amount+' سکه به @'+username+' انجام شود؟'))return;await gameRpc('game_chat_transfer_coin',{p_game_key:CHAT_GAME_KEY,p_to_username:username,p_amount:amount});}
+   if(action==='request')await gameRpc('game_chat_request_coin',{p_game_key:currentGameChatKey(),p_to_username:username,p_amount:amount});
+   else{if(!confirm('انتقال '+amount+' سکه به @'+username+' انجام شود؟'))return;await gameRpc('game_chat_transfer_coin',{p_game_key:currentGameChatKey(),p_to_username:username,p_amount:amount});}
   }else if(action==='accept'||action==='reject'){
    await gameRpc('game_chat_respond_coin_request',{p_request:requestId,p_accept:action==='accept'});
   }else if(action==='delete'){
@@ -576,38 +577,38 @@ function vHokmRoom(id){
  const a=$('#app');a.className='hokm-fullscreen';
  a.innerHTML=`<style>
  html,body{height:100%;overflow:hidden}
- #app.hokm-fullscreen{height:100dvh;min-height:100dvh;overflow:hidden;background:#071b16}
+ #app.hokm-fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;min-height:100dvh!important;overflow:hidden!important;background:#071b16;z-index:99999!important}
  #app.hokm-fullscreen>.top{display:none!important}
- .hokm-fullscreen .hokm-page{height:100%;min-height:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 8px env(safe-area-inset-bottom,0px);gap:6px}
- .hokm-fullscreen .hokm-toolbar{height:48px;flex:none;display:flex;align-items:center;gap:8px;color:#ffe7b0}
+ .hokm-fullscreen .hokm-page{height:100%;min-height:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 5px env(safe-area-inset-bottom,0px);gap:4px}
+ .hokm-fullscreen .hokm-toolbar{height:42px;flex:none;display:flex;align-items:center;gap:8px;color:#ffe7b0}
  .hokm-fullscreen .hokm-toolbar button{min-width:46px;min-height:42px;font-size:19px}
  .hokm-fullscreen #hokmRoomBody{flex:1;min-height:0;overflow:auto!important;margin:0!important;padding:8px!important;border-radius:16px!important}
  .hokm-fullscreen .hokm-chat-dock{flex:none;padding:5px 4px calc(env(safe-area-inset-bottom,0px) + 4px);background:#071b16;display:flex;flex-direction:column;gap:6px;z-index:5}
  .hokm-fullscreen #hokmChatToggle{width:100%;min-height:42px;font-size:15px}
- .hokm-fullscreen #hokmChatComposer{display:flex;gap:7px}
+ .hokm-fullscreen #hokmChatComposer{display:flex!important;gap:7px}
  .hokm-fullscreen #hokmChatComposer input{flex:1;min-width:0;height:44px;padding:8px 12px;border-radius:12px;background:#101b2d;color:#fff;border:1px solid #d5b36a88;font-size:14px}
  .hokm-fullscreen #hokmChatComposer button{min-width:74px}
- .hokm-fullscreen .hokm-chat-inline{margin:10px auto 4px;width:min(100%,650px);padding:8px;border:1px solid #d5b36a55;border-radius:14px;background:#0d1b27}
+ .hokm-fullscreen .hokm-chat-inline{margin:10px auto 4px;width:100%;max-width:none;padding:8px;border:1px solid #d5b36a55;border-radius:14px;background:#0d1b27}
  .hokm-fullscreen .hokm-chat-inline h4{margin:0 0 6px;color:#ffe7b0;font-size:13px}
- .hokm-fullscreen #chat{height:92px;max-height:92px;overflow:auto;display:flex;flex-direction:column;gap:5px;font-size:12px}
+ .hokm-fullscreen #chat{height:110px;max-height:110px;overflow:auto;display:flex;flex-direction:column;gap:5px;font-size:13px}
  .hokm-fullscreen #chat .m{padding:5px 7px;border-radius:8px;background:#ffffff0b}
  .hokm-fullscreen #chat .row{flex-wrap:wrap}
- .hokm-fullscreen .hokm-shell{max-width:1100px;width:100%;min-height:100%;margin:auto;display:flex;flex-direction:column;justify-content:space-between}
+ .hokm-fullscreen .hokm-shell{max-width:none;width:100%;min-height:100%;margin:0 auto;display:flex;flex-direction:column;justify-content:space-between}
  .hokm-fullscreen .hokm-head{font-size:15px;padding:8px 12px}
  .hokm-fullscreen .hokm-stat{font-size:14px}
- .hokm-fullscreen .hokm-arena{flex:1;min-height:clamp(340px,52vh,620px);padding:75px 14px 90px}
- .hokm-fullscreen .hokm-center{min-height:270px}
- .hokm-fullscreen .hokm-trick{width:min(100%,500px);height:270px}
- .hokm-fullscreen .hokm-card{width:72px;height:104px;padding:8px;border-radius:11px}
+ .hokm-fullscreen .hokm-arena{flex:1;min-height:clamp(300px,44vh,560px);padding:68px 14px 82px}
+ .hokm-fullscreen .hokm-center{min-height:250px}
+ .hokm-fullscreen .hokm-trick{width:min(100%,540px);height:250px}
+ .hokm-fullscreen .hokm-card{width:78px;height:114px;padding:0;border-radius:11px}
  .hokm-fullscreen .hokm-card-corner b{font-size:19px}
  .hokm-fullscreen .hokm-card-corner i{font-size:20px}
  .hokm-fullscreen .hokm-card-watermark{font-size:54px}
  .hokm-fullscreen .hokm-card-bottom{font-size:14px;line-height:14px}
- .hokm-fullscreen .hokm-card-small{width:68px;height:98px}
+ .hokm-fullscreen .hokm-card-small{width:74px;height:108px}
  .hokm-fullscreen .hokm-hand-wrap{margin-top:8px;padding:10px}
- .hokm-fullscreen .hokm-hand{justify-content:flex-start;gap:5px;min-height:132px;padding:10px 6px 14px;overflow-x:auto;overscroll-behavior-x:contain}
- .hokm-fullscreen .hokm-hand button{min-width:64px;min-height:108px;padding:0!important;margin:0!important;touch-action:manipulation}
- .hokm-fullscreen .hokm-hand button .hokm-card{width:68px;height:100px}
+ .hokm-fullscreen .hokm-hand{justify-content:flex-start;gap:5px;min-height:148px;padding:10px 8px 14px;overflow-x:auto;overscroll-behavior-x:contain}
+ .hokm-fullscreen .hokm-hand button{min-width:74px;min-height:122px;padding:0!important;margin:0!important;touch-action:manipulation}
+ .hokm-fullscreen .hokm-hand button .hokm-card{width:72px;height:106px}
  .hokm-fullscreen .hokm-hand button:disabled{opacity:.72}
  .hokm-fullscreen .hokm-player{font-size:13px;padding:8px 11px;max-width:38%}
  .hokm-fullscreen .hokm-player-meta b{font-size:13px}
@@ -620,6 +621,18 @@ function vHokmRoom(id){
  .hokm-fullscreen .hokm-menu-shade{position:absolute;inset:48px 0 0;z-index:10000;background:#0008;display:none}
  .hokm-fullscreen .hokm-menu-shade.open{display:block}
  @media(max-width:600px){
+   .hokm-fullscreen .hokm-toolbar{height:38px}
+   .hokm-fullscreen .hokm-arena{min-height:clamp(280px,40vh,420px);padding:58px 3px 66px}
+   .hokm-fullscreen .hokm-center{min-height:205px}
+   .hokm-fullscreen .hokm-trick{height:205px}
+   .hokm-fullscreen .hokm-card{width:68px;height:100px}
+   .hokm-fullscreen .hokm-card-small{width:62px;height:91px}
+   .hokm-fullscreen .hokm-hand{min-height:132px;gap:4px;padding:8px 6px 12px}
+   .hokm-fullscreen .hokm-hand button{min-width:64px;min-height:112px}
+   .hokm-fullscreen .hokm-hand button .hokm-card{width:62px;height:92px}
+   .hokm-fullscreen .hokm-chat-inline{margin:6px auto 3px;padding:6px}
+   .hokm-fullscreen #chat{height:86px;max-height:86px;font-size:12px}
+   .hokm-fullscreen .hokm-chat-dock{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 3px)}
   .hokm-fullscreen .hokm-page{padding-left:4px;padding-right:4px;gap:4px}
   .hokm-fullscreen .hokm-toolbar{height:44px}
   .hokm-fullscreen .hokm-arena{min-height:clamp(310px,48vh,480px);padding:62px 4px 72px;border-width:5px}
@@ -655,13 +668,13 @@ function vHokmRoom(id){
    <button type="button" class="r" id="hokmMenuExit">⏻ خروج از بازی</button>
   </aside>
   <div id="hokmRoomBody" class="c">⏳ دریافت وضعیت اتاق...</div>
-  <div class="hokm-chat-dock"><button type="button" id="hokmChatToggle" class="g">💬 چت بازیکنان</button><div id="hokmChatComposer" style="display:none"><input id="cm" maxlength="500" placeholder="پیامت را بنویس..." autocomplete="off"><button type="button" id="cs">ارسال</button></div></div>
+  <div class="hokm-chat-dock"><button type="button" id="hokmChatToggle" class="g">💬 چت بازیکنان</button><div id="hokmChatComposer" style="display:flex"><input id="cm" maxlength="500" placeholder="پیامت را بنویس..." autocomplete="off"><button type="button" id="cs">ارسال</button></div></div>
  </div>`;
  const menu=$('#hokmSideMenu'),shade=$('#hokmMenuShade');
  const closeMenu=()=>{menu?.classList.remove('open');shade?.classList.remove('open')};
  const toggleMenu=()=>{menu?.classList.toggle('open');shade?.classList.toggle('open')};
  $('#hokmMenuBtn').onclick=toggleMenu;shade.onclick=closeMenu;
- $('#hokmChatToggle').onclick=()=>{const c=$('#hokmChatComposer');if(c){const open=c.style.display==='none';c.style.display=open?'flex':'none';if(open)$('#cm')?.focus();}};
+ $('#hokmChatToggle').onclick=()=>{$('#chat')?.scrollIntoView({behavior:'smooth',block:'nearest'});$('#cm')?.focus();};
  $('#cs').onclick=()=>chatSend($('#cm')?.value||'');$('#cm').onkeydown=e=>{if(e.key==='Enter')chatSend($('#cm').value)};
  const chatBox=$('#chat');if(chatBox)chatBox.onclick=e=>{const u=e.target.closest('[data-chat-user]');if(u){openDr(0);privOpen(u.dataset.chatUser,(u.dataset.chatRole==='owner'||(me.admin&&!me.sub))?'admin':'player');return;}const b=e.target.closest('[data-chat-action]');if(b)chatAction(b.dataset.chatAction,b)};
  startGameChat();
