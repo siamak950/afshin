@@ -539,21 +539,73 @@ function vLobby(){
  refreshAnnouncement();if(window.announcementTimer)clearInterval(window.announcementTimer);window.announcementTimer=setInterval(refreshAnnouncement,15000);
  const invite=new URLSearchParams(location.search).get('room');if(invite){$('#joinCode').value=invite;setTimeout(()=>joinMultiRoom(invite),300)}
 }
+let hokmRoomId=localStorage.getItem('hokm_room_id')||null,hokmPoll=null,hokmRounds=3;
+const hokmSuitName={S:'♠️ پیک',H:'♥️ دل',D:'♦️ خشت',C:'♣️ گشنیز'};
+function hokmStopPoll(){if(hokmPoll){clearInterval(hokmPoll);hokmPoll=null;}}
+function hokmError(e){return String(e?.message||e||'خطای نامشخص').replaceAll('_',' ');}
+async function hokmRefreshRooms(){
+ const box=$('#hokmRoomsList');if(!box)return;
+ box.innerHTML='<div class="mu">⏳ دریافت اتاق‌های منتظر...</div>';
+ try{
+  const rows=await gameRpc('hokm_list_rooms');
+  if(!Array.isArray(rows)||!rows.length){box.innerHTML='<div class="mu">فعلاً اتاق منتظری وجود ندارد. اولین اتاق را بساز!</div>';return;}
+  box.innerHTML=rows.map(r=>`<div class="c" style="margin:8px 0"><div class="row"><b>اتاق ${esc(r.code)}</b><span class="sp"></span><span class="coin">${r.players}/۴ نفر</span></div><div class="mu">سازنده: ${esc(r.owner_name)} · ورودی: ${r.entry_fee} سکه · مسابقه: ${r.target_hands} دست</div><button class="g" data-hokm-join="${esc(r.code)}" style="width:100%;margin-top:8px">ورود به اتاق</button></div>`).join('');
+  box.querySelectorAll('[data-hokm-join]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const x=await gameRpc('hokm_join_room',{p_code:b.dataset.hokmJoin});hokmRoomId=x.room_id;localStorage.setItem('hokm_room_id',hokmRoomId);vHokmRoom(hokmRoomId);}catch(e){alert(hokmError(e));b.disabled=false;}});
+ }catch(e){box.innerHTML='<div class="mu">❌ '+esc(hokmError(e))+'</div>';}
+}
 function vHokmLobby(){
- const a=$('#app');a.className='';
+ hokmStopPoll();const a=$('#app');a.className='';
  a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg">
  <div class="row"><button id="hokmBack" class="g">⬅️ بازگشت به لیوان و توپ</button></div>
- <h2>🃏 بازی حکم چهار نفره</h2>
- <div class="mu">بازی سنتی حکم، چهار بازیکن در دو تیم دونفره. سازنده اتاق مدیر اتاق است.</div>
- <div class="c"><h3>قوانین اتاق</h3><div class="seg" id="hokmRounds">
- <button class="on" data-rounds="3">۳ دست</button><button data-rounds="5">۵ دست</button><button data-rounds="7">۷ دست</button></div>
+ <h2>🃏 حکم چهار نفره</h2><div class="mu">حکم سنتی، چهار بازیکن و دو تیم. جایگاه‌های روبه‌رو هم‌تیمی هستند.</div>
+ <div class="c"><h3>ساخت اتاق جدید</h3><div class="seg" id="hokmRounds"><button class="on" data-rounds="3">۳ دست</button><button data-rounds="5">۵ دست</button><button data-rounds="7">۷ دست</button></div>
  <label>ورودی هر بازیکن (سکه)</label><input id="hokmBet" type="number" min="1" max="100000" value="100">
- <div class="mu">هر چهار نفر ورودی می‌پردازند. مجموع ورودی به دو بازیکن تیم برنده، مساوی تقسیم می‌شود.</div>
- <div class="mu" style="margin-top:12px">⏳ بخش اتاق‌سازی، انتخاب اتاق‌های منتظر، پخش کارت و ادامه بازی پس از اتصال مجدد در مرحله بعد به سرور متصل می‌شود.</div>
- </div></div></div>`;
- bindTop();
- $('#hokmBack').onclick=()=>vLobby();
- let rounds=3;$('#hokmRounds').onclick=e=>{const b=e.target.closest('[data-rounds]');if(!b)return;rounds=Number(b.dataset.rounds);$('#hokmRounds').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));};
+ <div class="mu">هر چهار نفر ورودی می‌پردازند. تیم برنده کل ۴ ورودی را نصف‌نصف دریافت می‌کند.</div>
+ <button id="hokmCreate" style="width:100%;margin-top:12px">➕ ساخت اتاق و دریافت کد</button><div id="hokmCreateMsg" class="mu"></div></div>
+ <div class="c"><div class="row"><h3>🚪 اتاق‌های منتظر</h3><span class="sp"></span><button class="g" id="hokmReload">🔄 تازه‌سازی</button></div><div id="hokmRoomsList" class="mu">در حال دریافت...</div></div>
+ <div class="c"><h3>ورود با کد اتاق</h3><div class="row"><input id="hokmCode" maxlength="8" dir="ltr" placeholder="کد ۸ رقمی"><button id="hokmJoinCode">ورود</button></div><div id="hokmJoinMsg" class="mu"></div></div>
+ </div></div>`;
+ bindTop();$('#hokmBack').onclick=()=>vLobby();
+ $('#hokmRounds').onclick=e=>{const b=e.target.closest('[data-rounds]');if(!b)return;hokmRounds=Number(b.dataset.rounds);$('#hokmRounds').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));};
+ $('#hokmCreate').onclick=async()=>{const b=$('#hokmCreate'),msg=$('#hokmCreateMsg'),fee=Number($('#hokmBet').value);if(!Number.isInteger(fee)||fee<1||fee>100000){msg.textContent='ورودی باید بین ۱ تا ۱۰۰٬۰۰۰ سکه باشد.';return;}b.disabled=true;msg.textContent='در حال ساخت اتاق...';try{const x=await gameRpc('hokm_create_room',{p_entry_fee:fee,p_target_hands:hokmRounds});hokmRoomId=x.room_id;localStorage.setItem('hokm_room_id',hokmRoomId);vHokmRoom(hokmRoomId);}catch(e){msg.textContent='❌ '+hokmError(e);b.disabled=false;}};
+ $('#hokmReload').onclick=hokmRefreshRooms;
+ $('#hokmJoinCode').onclick=async()=>{const b=$('#hokmJoinCode'),msg=$('#hokmJoinMsg'),code=$('#hokmCode').value.trim().toUpperCase();if(!code){msg.textContent='کد اتاق را وارد کن.';return;}b.disabled=true;try{const x=await gameRpc('hokm_join_room',{p_code:code});hokmRoomId=x.room_id;localStorage.setItem('hokm_room_id',hokmRoomId);vHokmRoom(hokmRoomId);}catch(e){msg.textContent='❌ '+hokmError(e);b.disabled=false;}};
+ hokmRefreshRooms();
+}
+function vHokmRoom(id){
+ hokmStopPoll();hokmRoomId=id;localStorage.setItem('hokm_room_id',id);
+ const a=$('#app');a.className='';
+ a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><div class="row"><button id="hokmLobbyBack" class="g">⬅️ فهرست اتاق‌ها</button><span class="sp"></span><b id="hokmCodeTitle">اتاق حکم</b></div><div id="hokmRoomBody" class="c">⏳ دریافت وضعیت اتاق...</div></div></div>`;
+ bindTop();$('#hokmLobbyBack').onclick=()=>vHokmLobby();
+ const load=async()=>{if(!$('#hokmRoomBody'))return;try{await gameRpc('hokm_heartbeat',{p_room:id});const st=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(st,id);}catch(e){const box=$('#hokmRoomBody');if(box)box.innerHTML='<div class="mu">❌ '+esc(hokmError(e))+'</div><button id="hokmBackList" class="g">بازگشت به فهرست</button>';const b=$('#hokmBackList');if(b)b.onclick=()=>vHokmLobby();}};
+ load();hokmPoll=setInterval(load,2200);
+}
+function hokmRenderState(st,id){
+ const box=$('#hokmRoomBody');if(!box)return;const r=st.room||{},players=st.players||[],seat=Number(st.my_seat),mine=players.find(p=>Number(p.seat)===seat),isOwner=seat===0;
+ $('#hokmCodeTitle').textContent='کد: '+r.code;
+ const playerHtml=[0,1,2,3].map(n=>{const p=players.find(x=>Number(x.seat)===n);return `<div class="c" style="margin:5px 0;padding:9px;border:1px solid ${n===seat?'#f5c542':'var(--bd)'}"><b>جایگاه ${n+1}</b> · ${n%2===0?'تیم ۱':'تیم ۲'}<br>${p?esc(p.username)+(n===0?' 👑 سازنده':''):'⏳ در انتظار بازیکن'}</div>`;}).join('');
+ let html=`<div class="row"><span class="coin">💰 مجموع: ${r.pot} سکه</span><span class="coin">🎯 مسابقه: ${r.target_hands} دست</span><span class="sp"></span><span class="coin">ورودی: ${r.entry_fee}</span></div><h3>بازیکنان</h3><div class="grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${playerHtml}</div>`;
+ if(r.status==='waiting'){
+  html+=`<div class="mu">برای شروع باید هر چهار جایگاه پر شود. جایگاه‌های ۱ و ۳ هم‌تیمی‌اند و جایگاه‌های ۲ و ۴ هم‌تیمی.</div>`;
+  if(isOwner)html+='<button id="hokmStart" style="width:100%;margin-top:10px" '+(players.length!==4?'disabled':'')+'>🚀 شروع و پخش کارت‌ها</button><button id="hokmCancel" class="r" style="width:100%;margin-top:8px">لغو اتاق و بازگشت سکه‌ها</button>';
+ }else{
+  html+=`<div class="row"><span class="coin">تیم ۱: ${r.team1_hands} دست</span><span class="coin">تیم ۲: ${r.team2_hands} دست</span></div>`;
+  if(r.status==='choosing_trump'){
+   html+=`<h3>حاکم: جایگاه ${Number(r.hakim_seat)+1}</h3>`;
+   if(seat===Number(r.hakim_seat))html+='<div class="mu">خال حکم را انتخاب کن:</div><div class="row">'+Object.entries(hokmSuitName).map(([k,v])=>`<button class="g" data-hokm-suit="${k}">${v}</button>`).join('')+'</div>';
+   else html+='<div class="mu">منتظر انتخاب خال حکم توسط حاکم...</div>';
+  }else if(r.status==='playing'){
+   html+=`<h3>خال حکم: ${hokmSuitName[r.trump_suit]||r.trump_suit} · نوبت جایگاه ${Number(r.turn_seat)+1}</h3><div class="c"><b>کارت‌های روی زمین</b><div class="row" style="flex-wrap:wrap">${(r.trick_cards||[]).map(x=>`<span class="coin">${Number(x.seat)+1}: ${esc(x.card)}</span>`).join('')||'هنوز کارتی بازی نشده'}</div></div>`;
+   const hand=st.my_hand||[];html+='<h3>کارت‌های تو</h3><div class="row" style="flex-wrap:wrap">'+hand.map(c=>`<button class="g" data-hokm-card="${esc(c)}" style="min-width:48px;min-height:54px;font-size:17px" ${Number(r.turn_seat)!==seat?'disabled':''}>${esc(c)}</button>`).join('')+'</div>';
+   if(Number(r.turn_seat)!==seat)html+='<div class="mu">منتظر نوبت خودت بمان.</div>';
+  }else if(r.status==='finished'){html+=`<h2>🏆 تیم ${r.winner_team} برنده مسابقه شد!</h2><div class="mu">جایزه کل به‌طور مساوی بین دو عضو تیم برنده تقسیم شد.</div><button id="hokmNewRoom" class="g">ساخت اتاق جدید</button>`;}
+ }
+ box.innerHTML=html;
+ const start=$('#hokmStart');if(start)start.onclick=async()=>{start.disabled=true;try{await gameRpc('hokm_start_room',{p_room:id});const st=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(st,id);}catch(e){alert(hokmError(e));start.disabled=false;}};
+ const cancel=$('#hokmCancel');if(cancel)cancel.onclick=async()=>{if(!confirm('اتاق لغو شود و سکه‌های پرداخت‌شده به همه برگردد؟'))return;cancel.disabled=true;try{await gameRpc('hokm_cancel_room',{p_room:id});localStorage.removeItem('hokm_room_id');vHokmLobby();}catch(e){alert(hokmError(e));cancel.disabled=false;}};
+ box.querySelectorAll('[data-hokm-suit]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await gameRpc('hokm_choose_trump',{p_room:id,p_suit:b.dataset.hokmSuit});const st=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(st,id);}catch(e){alert(hokmError(e));b.disabled=false;}});
+ box.querySelectorAll('[data-hokm-card]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await gameRpc('hokm_play_card',{p_room:id,p_card:b.dataset.hokmCard});const st=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(st,id);}catch(e){alert(hokmError(e));b.disabled=false;}});
+ const fresh=$('#hokmNewRoom');if(fresh)fresh.onclick=()=>vHokmLobby();
 }
 function vMultiRoom(){
  const g=watch;
