@@ -134,7 +134,7 @@ begin
   values(auth.uid(),-10,'game_bet',room_id_value);
 
   insert into public.game_rounds(room_id,round_no,status,seed_hash)
-  values(room_id_value,1,'open',encode(digest(gen_random_uuid()::text,'sha256'),'hex'))
+  values(room_id_value,1,'open',gen_random_uuid()::text)
   returning id into round_id_value;
 
   outcome_value := floor(random()*5)::int;
