@@ -177,29 +177,69 @@ function shell(panes,bar){const ch=`<div class="c"><h3>💬 چت این بازی
 
 function login(){
  me=null;authSession=null;$('#app').className='';
+ TGAPP=getTGAPP();if(TGAPP){TGAPP.ready();TGAPP.expand();}
+ const tg=getTGAPP(),tgUser=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user;
+ const tgName=(tgUser&&tgUser.username?String(tgUser.username).replace(/^@/,'').toLowerCase():'');
+ const validTgName=/^[a-z][a-z0-9_]{4,31}$/.test(tgName);
  $('#app').innerHTML=`<div class="auth"><div class="c lg"><div class="logo">🎯</div><h1>لیوان و توپ</h1>
- <div class="mu" style="text-align:center">ورود با نام کاربری · امتیازها کاملاً مجازی‌اند</div>
- <label for="guestName">نام کاربری دلخواه</label>
- <input id="guestName" dir="ltr" maxlength="32" autocomplete="username" placeholder="مثلاً afshin_123">
- <div class="mu">۵ تا ۳۲ کاراکتر انگلیسی، عدد یا زیرخط (_)</div>
- <div class="mu" id="er" style="text-align:center;min-height:20px"></div>
- <button id="guestLogin" style="width:100%">🎮 ورود به بازی</button>
- <div class="mu" style="text-align:center">این روش ورود آزمایشی و بدون رمز است. هر شخص می‌تواند نام کاربری دیگری را وارد کند؛ بنابراین هویت و دسترسی مدیر با این روش امن نیست.</div>
+ <div class="mu" style="text-align:center">ثبت‌نام و ورود با رمز عبور</div>
+ <div class="seg"><button id="regTab" class="on">ثبت‌نام</button><button id="loginTab" class="g">ورود</button></div>
+ <div id="regBox">
+  <label>نام کاربری تلگرام (غیرقابل ویرایش)</label>
+  <input id="tgUsername" dir="ltr" readonly value="${validTgName?'@'+esc(tgName):'نام کاربری تلگرام در دسترس نیست'}">
+  <div class="mu">نام کاربری از حساب تلگرام خوانده می‌شود و در بازی قابل تغییر نیست.</div>
+  <label>رمز عبور جدید</label><input id="regPass" type="password" minlength="8" autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
+  <label>تکرار رمز عبور</label><input id="regPass2" type="password" minlength="8" autocomplete="new-password" placeholder="تکرار رمز عبور">
+  <button id="registerBtn" style="width:100%" ${validTgName?'':'disabled'}>📝 ایجاد حساب</button>
+ </div>
+ <div id="loginBox" style="display:none">
+  <label>حساب تلگرام</label><input dir="ltr" readonly value="${validTgName?'@'+esc(tgName):'حساب تلگرام متصل'}">
+  <label>رمز عبور</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="رمز عبور">
+  <button id="loginBtn" style="width:100%">🔐 ورود به بازی</button>
+ </div>
+ <div class="mu" id="er" style="text-align:center;min-height:22px"></div>
+ <div class="mu" style="text-align:center">برای ثبت‌نام و ورود، بازی را از دکمه داخل ربات تلگرام باز کنید. نام کاربری ثابت است؛ برای ورود دوباره فقط رمز خود را وارد کنید.</div>
  </div></div>`;
- const input=$('#guestName'),er=$('#er'),btn=$('#guestLogin');
- try{input.value=localStorage.getItem('game_guest_username')||''}catch(e){}
- const go=()=>{
-  const n=input.value.trim().replace(/^@/,'').toLowerCase();
-  if(!/^[a-z][a-z0-9_]{4,31}$/.test(n)){er.textContent='نام کاربری باید ۵ تا ۳۲ کاراکتر انگلیسی، عدد یا _ باشد و با حرف شروع شود.';return}
-  let u=USERS[n];
-  if(!u){u=USERS[n]={n,role:'user',coins:100,st:'ok'};save()}
-  if(u.role!=='user'){er.textContent='این نام برای حساب مدیر رزرو شده است. ورود مدیر فقط با روش امن امکان‌پذیر است.';return}
-  try{localStorage.setItem('game_guest_username',n)}catch(e){}
-  me={n,coins:Number(u.coins)||100,role:'user',admin:false,sub:false,authId:null,telegramId:null};
-  vLobby();
+ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'),loginTab=$('#loginTab');
+ const show=reg=>{regBox.style.display=reg?'block':'none';loginBox.style.display=reg?'none':'block';regTab.classList.toggle('on',reg);loginTab.classList.toggle('on',!reg);er.textContent=''};
+ regTab.onclick=()=>show(true);loginTab.onclick=()=>show(false);
+ async function requestAuth(action,password){
+  const initData=getTelegramInitData();
+  if(!initData){er.textContent='اطلاعات امن تلگرام دریافت نشد. بازی را از داخل ربات باز کنید.';return}
+  er.textContent=action==='register'?'در حال ایجاد حساب...':'در حال بررسی رمز عبور...';
+  const buttons=[$('#registerBtn'),$('#loginBtn')].filter(Boolean);buttons.forEach(x=>x.disabled=true);
+  try{
+   const response=await fetch('https://picnglvztaremrbbcxii.supabase.co/functions/v1/telegram-auth',{
+    method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb'},
+    body:JSON.stringify({action,password,initData})
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.error||'درخواست ناموفق بود (HTTP '+response.status+')');
+   if(!data.profile||!data.session)throw new Error('پاسخ ورود ناقص است');
+   const p=data.profile;
+   if(p.status==='pending'){er.textContent='حساب ساخته شد و منتظر تأیید مدیر اصلی است.';return}
+   if(p.status!=='active'){er.textContent=p.status==='rejected'?'درخواست عضویت شما رد شده است.':'دسترسی این حساب فعال نیست.';return}
+   authSession=data.session;
+   me={n:p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
+   try{localStorage.setItem('game_session',JSON.stringify(data.session))}catch(e){}
+   me.admin?vAdmin():vLobby();
+  }catch(e){er.textContent='خطا: '+(e.message||e)}
+  finally{buttons.forEach(x=>x.disabled=false)}
+ }
+ $('#registerBtn').onclick=()=>{
+  const p=$('#regPass').value,p2=$('#regPass2').value;
+  if(!validTgName){er.textContent='برای ثبت‌نام باید در تلگرام نام کاربری معتبر داشته باشید.';return}
+  if(p.length<8){er.textContent='رمز عبور باید حداقل ۸ کاراکتر باشد.';return}
+  if(p!==p2){er.textContent='تکرار رمز عبور با رمز اصلی یکسان نیست.';return}
+  requestAuth('register',p);
  };
- btn.onclick=go;
- input.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+ $('#loginBtn').onclick=()=>{
+  const p=$('#loginPass').value;
+  if(p.length<8){er.textContent='رمز عبور را وارد کنید.';return}
+  requestAuth('login',p);
+ };
+ $('#loginPass').addEventListener('keydown',e=>{if(e.key==='Enter')$('#loginBtn').click()});
+ $('#regPass2').addEventListener('keydown',e=>{if(e.key==='Enter')$('#registerBtn').click()});
 }
 function vLobby(){let size=5;const a=$('#app');a.className='';a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><h3>🎮 انتخاب بازی</h3><div class="seg" id="sz">${[1,2,5,10].map(n=>`<button data-n="${n}"${n==5?' class="on"':''}>${n==1?'تک‌نفره':n+' نفره'}</button>`).join('')}</div><div class="msg" id="mi" style="max-width:none"></div><button id="fd">✅ تایید و ورود به بازی</button><div class="msg" id="qs"></div><div class="mu" style="text-align:center">جدول برترین‌ها، ظاهر، سقف شرط و قوانین در منوی ☰</div></div></div>`;
  mkDr([['🏆 برترین‌ها','<div class="seg" id="lbt"><button class="on" data-d="1">امروز</button><button data-d="7">این هفته</button></div><div id="lbl" class="mu"></div>'],['🎨 ظاهر','<div id="sks" class="mu"></div>'],['🛡️ سقف شرط',`<div class="mu">حداکثر سکه‌ای که در یک روز شرط می‌بندید (۰ = بدون سقف).</div><div class="row"><input id="cap" type="number" min="0" placeholder="۰ = بدون سقف" value="${me.cap||''}"><button class="g" id="capb">ثبت</button></div><div class="mu" id="capm">${me.cap?'سقف فعلی: '+me.cap+' سکه در روز':''}</div>`],['ℹ️ قوانین','<div class="mu">ضریب و سکه‌ی شرط هر نوع بازی از قبل مشخص است و با تایید شما وارد بازی می‌شوید.</div><div class="mu">سه فنر قرمز پایین صفحه توپ را به بالا پرتاب می‌کنند؛ اگر توپ به میخ‌های سقف بخورد نابود می‌شود و کسی برنده نیست.</div><div class="mu">🔥 لیوان طلایی هر دور جایزه‌ی دو برابر دارد.</div><div class="mu">سکه‌ها فقط برای سرگرمی داخل بازی‌اند و ارزش نقدی ندارند؛ قابل برداشت یا تبدیل به پول نیستند.</div>'],...PP(),['🔗 دعوت',IH()]]);bindTop();lbInit();pInit();iInit();
