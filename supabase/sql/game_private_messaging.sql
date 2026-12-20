@@ -32,7 +32,7 @@ end $$;
 create or replace function public.game_private_send(p_to_username text,p_body text,p_channel text default 'player')
 returns bigint language plpgsql security definer set search_path=public
 as $$
-declare target uuid; myrole text; targetrole text; clean text:=trim(coalesce(p_body,''));
+declare target uuid; mid bigint; myrole text; targetrole text; clean text:=trim(coalesce(p_body,''));
 begin
  if not public.game_is_active() then raise exception 'not_active'; end if;
  if char_length(clean) not between 1 and 500 then raise exception 'invalid_message'; end if;
@@ -46,8 +46,8 @@ begin
    raise exception 'invalid_player_chat';
  end if;
  insert into public.game_private_messages(sender_id,recipient_id,channel,body)
- values(auth.uid(),target,p_channel,clean) returning id into target;
- return target;
+ values(auth.uid(),target,p_channel,clean) returning id into mid;
+ return mid;
 end $$;
 
 create or replace function public.game_private_snapshot(p_other_username text,p_channel text default 'player')
