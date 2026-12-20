@@ -147,7 +147,7 @@ begin
  select count(*) into n from public.hokm_players where room_id=p_room;
  if n<>4 then raise exception 'need_four_players'; end if;
  select array_agg(card order by random()) into deck from (
-  select s||v as card from unnest(array['S','H','D','C']) s cross join unnest(array['2','3','4','5','6','7','8','9','T','J','Q','K','A']) v
+  select suits.s||ranks.v as card from unnest(array['S','H','D','C']) as suits(s) cross join unnest(array['2','3','4','5','6','7','8','9','T','J','Q','K','A']) as ranks(v)
  ) q;
  for i in 1..4 loop
   for j in 1..5 loop
@@ -203,7 +203,7 @@ begin
  for n in 0..jsonb_array_length(hand)-1 loop if hand->>n=p_card then pos:=n; exit; end if; end loop;
  if pos<0 then raise exception 'card_not_in_hand'; end if;
  cards:=r.trick_cards; lead:=r.lead_suit;
- if lead is not null and left(p_card,1)<>lead and exists(select 1 from jsonb_array_elements_text(hand) x where left(x,1)=lead) then raise exception 'must_follow_suit'; end if;
+ if lead is not null and left(p_card,1)<>lead and exists(select 1 from jsonb_array_elements_text(hand) as hc(card) where left(hc.card,1)=lead) then raise exception 'must_follow_suit'; end if;
  h:=jsonb_set(h,array[seat_no::text],hand- pos);
  cards:=cards||jsonb_build_array(jsonb_build_object('seat',seat_no,'card',p_card));
  if lead is null then lead:=left(p_card,1); end if;
