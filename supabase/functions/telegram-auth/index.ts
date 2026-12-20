@@ -46,7 +46,9 @@ Deno.serve(async req => {
     const body=await req.json().catch(()=>({}));
     const botToken=Deno.env.get("TELEGRAM_BOT_TOKEN")||"";
     const url=Deno.env.get("SUPABASE_URL")||"";
-    const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||Deno.env.get("SUPABASE_SECRET_KEY")||"";
+    const secretBag=Deno.env.get("SUPABASE_SECRET_KEYS")||"";
+    let serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||Deno.env.get("SUPABASE_SECRET_KEY")||"";
+    if(!serviceKey&&secretBag){try{const parsed=JSON.parse(secretBag);serviceKey=parsed.default||Object.values(parsed)[0] as string||"";}catch{}}
     const keyBag=Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"";
     let publishable=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
     if(!publishable&&keyBag){try{const parsed=JSON.parse(keyBag);publishable=parsed.default||Object.values(parsed)[0] as string||"";}catch{}}
