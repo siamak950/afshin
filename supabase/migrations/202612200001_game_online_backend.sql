@@ -104,10 +104,6 @@ drop policy if exists "profiles visible to active users" on public.game_profiles
 create policy "profiles visible to active users" on public.game_profiles for select to authenticated using (public.game_is_active() and (status='active' or id=auth.uid() or public.game_is_manager()));
 drop policy if exists "profile self insert pending" on public.game_profiles;
 create policy "profile self insert pending" on public.game_profiles for insert to authenticated with check (id=auth.uid() and role='player' and status='pending' and coins=100);
-drop policy if exists "profile self update limited" on public.game_profiles;
-create policy "profile self update limited" on public.game_profiles for update to authenticated using (id=auth.uid() and status='active') with check (id=auth.uid() and role='player' and status='active' and coins >= 0);
-drop policy if exists "managers update profiles" on public.game_profiles;
-create policy "managers update profiles" on public.game_profiles for update to authenticated using (public.game_is_manager()) with check (public.game_is_manager());
 
 drop policy if exists "active users see rooms" on public.game_rooms;
 create policy "active users see rooms" on public.game_rooms for select to authenticated using (public.game_is_active());
@@ -136,8 +132,6 @@ drop policy if exists "own requests read" on public.game_coin_requests;
 create policy "own requests read" on public.game_coin_requests for select to authenticated using (user_id=auth.uid() or public.game_is_manager());
 drop policy if exists "request coins" on public.game_coin_requests;
 create policy "request coins" on public.game_coin_requests for insert to authenticated with check (user_id=auth.uid() and public.game_is_active() and status='pending' and reviewed_by is null);
-drop policy if exists "managers review requests" on public.game_coin_requests;
-create policy "managers review requests" on public.game_coin_requests for update to authenticated using (public.game_is_manager()) with check (public.game_is_manager());
 
 drop policy if exists "private messages read" on public.game_direct_messages;
 create policy "private messages read" on public.game_direct_messages for select to authenticated using (sender_id=auth.uid() or recipient_id=auth.uid() or public.game_is_manager());
@@ -221,3 +215,8 @@ exception when duplicate_object then null; when undefined_object then null; end 
 do $$ begin
  alter publication supabase_realtime add table public.game_rooms;
 exception when duplicate_object then null; when undefined_object then null; end $$;
+
+-- Balance, role, and request status are intentionally writable only by SECURITY DEFINER RPCs.
+-- Never grant clients direct UPDATE access to these protected columns.
+revoke update on public.game_profiles from authenticated;
+revoke update on public.game_coin_requests from authenticated;
