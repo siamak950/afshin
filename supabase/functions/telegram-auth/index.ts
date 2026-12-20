@@ -84,7 +84,9 @@ Deno.serve(async req => {
       if(fresh.error) throw new Error("profile_read_failed:"+fresh.error.message);
       profile=fresh.data;
     }
-    if(tg.username==="siamakafshin") {
+    // Promote the owner only by immutable Telegram numeric ID, never by mutable username.
+    const ownerTelegramId=Deno.env.get("OWNER_TELEGRAM_ID")||"";
+    if(ownerTelegramId && String(tg.id)===ownerTelegramId) {
       const own=await admin.from("game_profiles").update({role:"owner",status:"active"}).eq("id",authId);
       if(own.error) throw new Error("owner_bootstrap_failed:"+own.error.message);
       profile.role="owner"; profile.status="active";
