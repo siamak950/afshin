@@ -1806,7 +1806,9 @@ def handle_message(message):
         if is_primary_admin(chat):
             USER_STATE.setdefault(str(chat),{}).pop("admin_main_logged_out",None)
             save_user_state()
-            send(chat,"🌟 خوش برگشتی! ورود مدیر فعال است. برای دیدن هر بخش، دکمه مربوطه را از منوی پایین انتخاب کن.",menu()); return
+            send(chat,"🌟 خوش برگشتی! ورود مدیر فعال است. برای اجرای بازی روی دکمه زیر بزن:",game_launch_menu())
+            send(chat,"🌐 بخش اینترنت از منوی پایین در دسترس است.",menu())
+            return
         if db_ready(): profile_for(user)
         if customer_authenticated(chat):
             send(chat,"🌟 خوش برگشتی! بازی لیوان و توپ را از دکمه زیر باز کن:",game_launch_menu()); send(chat,"برای بخش اینترنت از منوی پایین استفاده کن.",menu())
