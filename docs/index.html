@@ -582,57 +582,71 @@ function vHokmRoom(id){
 }
 function hokmCardFace(code,small=false){
  const suit=String(code||'').charAt(0),rank=String(code||'').slice(1);
- const info={S:['♠','black'],H:['♥','red'],D:['♦','red'],C:['♣','black']}[suit]||['?','black'];
+ const info={S:['♠','black','پیک'],H:['♥','red','دل'],D:['♦','red','خشت'],C:['♣','black','گشنیز']}[suit]||['?','black',''];
  const value=({T:'10',J:'J',Q:'Q',K:'K',A:'A'})[rank]||rank;
- return '<span class="hokm-card'+(small?' hokm-card-small':'')+' '+info[1]+'"><span class="hokm-corner">'+value+'<br>'+info[0]+'</span><span class="hokm-center">'+info[0]+'</span><span class="hokm-bottom">'+value+'</span></span>';
+ return '<span class="hokm-card'+(small?' hokm-card-small':'')+' '+info[1]+'"><span class="hokm-card-corner"><b>'+value+'</b><i>'+info[0]+'</i></span><span class="hokm-card-watermark">'+info[0]+'</span><span class="hokm-card-bottom">'+value+'<br>'+info[0]+'</span></span>';
 }
 function hokmRenderState(st,id){
- const box=$('#hokmRoomBody');if(!box)return;const r=st.room||{},players=st.players||[],seat=Number(st.my_seat),mine=players.find(p=>Number(p.seat)===seat),isOwner=seat===0;
- $('#hokmCodeTitle').textContent='کد: '+r.code;
- const playerHtml=[0,1,2,3].map(n=>{const p=players.find(x=>Number(x.seat)===n);return `<div class="c" style="margin:5px 0;padding:9px;border:1px solid ${n===seat?'#f5c542':'var(--bd)'}"><b>جایگاه ${n+1}</b> · ${n%2===0?'تیم ۱':'تیم ۲'}<br>${p?esc(p.username)+(n===0?' 👑 سازنده':''):'⏳ در انتظار بازیکن'}</div>`;}).join('');
- let html=`<div class="row"><span class="coin">💰 مجموع: ${r.pot} سکه</span><span class="coin">🎯 مسابقه: ${r.target_hands} دست</span><span class="sp"></span><span class="coin">ورودی: ${r.entry_fee}</span></div><h3>بازیکنان</h3><div class="grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${playerHtml}</div>`;
+ const box=$('#hokmRoomBody');if(!box)return;
+ const r=st.room||{},players=st.players||[],seat=Number(st.my_seat),isOwner=seat===0;
+ $('#hokmCodeTitle').textContent='میز حکم · کد '+r.code;
+ const playerAt=n=>players.find(p=>Number(p.seat)===n);
+ const playerHtml=[0,1,2,3].map(n=>{
+  const p=playerAt(n),rel=(n-seat+4)%4,pos=['south','west','north','east'][rel];
+  return '<div class="hokm-player '+pos+(n===Number(r.turn_seat)&&r.status==='playing'?' active-turn':'')+'"><div class="hokm-avatar">'+(p&&p.is_bot?'🤖':'👤')+'</div><div class="hokm-player-meta"><b>'+ (p?esc(p.username):'جایگاه خالی') +'</b><small>'+ (n%2===0?'تیم آبی':'تیم قرمز') +(p&&p.is_bot?' · ربات':'')+'</small></div>'+(n===Number(r.hakim_seat)&&r.status!=='waiting'?'<span class="hokm-crown">👑 حاکم</span>':'')+'</div>';
+ }).join('');
+ let html='<style>\
+ #hokmRoomBody{background:linear-gradient(145deg,#111b31,#0b1222)!important;border:1px solid #d5b36a55!important;border-radius:22px!important;padding:10px!important;color:#fff;overflow:hidden}\
+ .hokm-shell{max-width:760px;margin:auto;color:#fff;font-family:Tahoma,system-ui,sans-serif}\
+ .hokm-head{display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap;padding:7px 10px;margin-bottom:10px;border:1px solid #e6c77b44;border-radius:14px;background:linear-gradient(100deg,#202c45,#17243a)}\
+ .hokm-stat{font-size:12px;color:#f6dfaa}.hokm-stat b{color:#fff;font-size:15px;margin-right:4px}\
+ .hokm-score{display:flex;justify-content:center;gap:8px;margin:8px 0}.hokm-score span{padding:7px 12px;border-radius:20px;background:#ffffff10;border:1px solid #ffffff20;font-size:12px}\
+ .hokm-arena{position:relative;min-height:390px;padding:62px 8px 78px;border:7px solid #9a6a36;border-radius:46%/17%;background:radial-gradient(ellipse at 50% 45%,#237c55 0,#14543d 54%,#073525 100%);box-shadow:inset 0 0 0 3px #e6c27a55,inset 0 0 55px #001c12,0 16px 35px #0008;overflow:hidden}\
+ .hokm-arena:before{content:"";position:absolute;inset:10px;border:1px solid #d8c18a55;border-radius:46%/17%;pointer-events:none}.hokm-arena:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,#ffffff05 0 2px,transparent 2px 7px);opacity:.28;pointer-events:none}\
+ .hokm-player{position:absolute;z-index:3;display:flex;align-items:center;gap:6px;max-width:42%;padding:6px 9px;border:1px solid #ffffff22;border-radius:13px;background:#091b18dd;box-shadow:0 5px 15px #0005;font-size:11px;transition:.25s}\
+ .hokm-player.south{bottom:7px;left:50%;transform:translateX(-50%)}.hokm-player.north{top:7px;left:50%;transform:translateX(-50%)}.hokm-player.west{left:7px;top:50%;transform:translateY(-50%)}.hokm-player.east{right:7px;top:50%;transform:translateY(-50%)}\
+ .hokm-player.active-turn{border:1px solid #ffe08a;box-shadow:0 0 0 2px #ffc85744,0 0 22px #ffc85766;animation:hokmPulse 1.5s infinite}\
+ .hokm-avatar{width:29px;height:29px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(135deg,#d9b66d,#80572c);font-size:17px;flex:none}.hokm-player-meta{display:flex;flex-direction:column;min-width:0}.hokm-player-meta b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hokm-player-meta small{color:#d9d4b8;font-size:9px;margin-top:3px}.hokm-crown{font-size:10px;color:#ffe08a;white-space:nowrap}\
+ .hokm-center{position:relative;z-index:2;min-height:225px;display:grid;place-items:center}.hokm-trick{position:relative;width:min(100%,360px);height:220px;border-radius:50%;background:radial-gradient(ellipse,#ffffff0b,transparent 68%);border:1px dashed #e6d3a333}\
+ .hokm-trick-label{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#e8d9ae;font-size:12px;opacity:.72;pointer-events:none}\
+ .hokm-played{position:absolute;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:9px;color:#fff;text-shadow:0 1px 3px #000;animation:hokmFlyIn .48s cubic-bezier(.2,.8,.2,1) both;z-index:4}\
+ .hokm-played.bottom{left:50%;bottom:2px;transform:translateX(-50%)}.hokm-played.top{left:50%;top:2px;transform:translateX(-50%)}.hokm-played.left{left:5px;top:50%;transform:translateY(-50%)}.hokm-played.right{right:5px;top:50%;transform:translateY(-50%)}\
+ .hokm-card{width:59px;height:84px;position:relative;display:inline-flex;flex-direction:column;justify-content:space-between;flex:none;padding:6px;box-sizing:border-box;border-radius:9px;border:1px solid #e8e5dc;background:linear-gradient(145deg,#fff,#f3f0e8);color:#171717;box-shadow:0 7px 15px #0007,inset 0 0 0 2px #fff;font-family:Georgia,serif;overflow:hidden;transition:transform .2s,box-shadow .2s}\
+ .hokm-card:before{content:"";position:absolute;inset:4px;border:1px solid #d7cdbb;border-radius:6px;pointer-events:none}.hokm-card.red{color:#c52136}.hokm-card.black{color:#171923}.hokm-card-corner{z-index:1;display:flex;flex-direction:column;align-items:center;align-self:flex-start;line-height:15px}.hokm-card-corner b{font-size:15px}.hokm-card-corner i{font-style:normal;font-size:15px}.hokm-card-watermark{position:absolute;inset:0;display:grid;place-items:center;font-size:42px;opacity:.13}.hokm-card-bottom{z-index:1;align-self:flex-end;text-align:center;font-size:11px;line-height:11px;transform:rotate(180deg)}\
+ .hokm-card-small{width:51px;height:72px;padding:4px}.hokm-card-small .hokm-card-corner b{font-size:12px}.hokm-card-small .hokm-card-corner i{font-size:12px}.hokm-card-small .hokm-card-watermark{font-size:32px}\
+ .hokm-hand-wrap{margin-top:12px;padding:10px 8px 8px;border:1px solid #e8d19b44;border-radius:17px;background:linear-gradient(180deg,#17263b,#101a2b);box-shadow:0 8px 20px #0005}.hokm-hand-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;color:#f6dfaa;font-size:12px}.hokm-hand{display:flex;justify-content:center;align-items:flex-end;gap:clamp(0px,1vw,7px);overflow-x:auto;padding:7px 2px 10px;min-height:105px;direction:ltr;scrollbar-width:thin}\
+ .hokm-hand button{background:transparent!important;border:0!important;padding:0!important;min-width:0!important;min-height:0!important;flex:none;cursor:pointer;transition:transform .2s,filter .2s}.hokm-hand button .hokm-card{width:clamp(39px,10.8vw,59px);height:clamp(57px,15.4vw,84px)}.hokm-hand button:not(:disabled):hover .hokm-card{transform:translateY(-13px) rotate(-2deg);box-shadow:0 15px 25px #0009}.hokm-hand button:not(:disabled):active .hokm-card{transform:translateY(-19px) scale(1.05)}.hokm-hand button:disabled{opacity:.52;filter:saturate(.6)}\
+ .hokm-trump{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:20px;background:linear-gradient(100deg,#a97930,#5e3d1c);border:1px solid #ffe0a0;color:#fff4d2;font-size:12px;box-shadow:0 0 18px #dca64b33}\
+ .hokm-suits{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.hokm-suits button{min-height:70px;border:1px solid #f0d18a88;background:linear-gradient(145deg,#293b54,#152238);font-size:15px}.hokm-suits button b{display:block;font-size:28px}.hokm-suits button.red{color:#ff8793}.hokm-suits button.black{color:#fff}\
+ .hokm-note{text-align:center;color:#d4d7d2;font-size:11px;padding:8px}.hokm-action{width:100%;margin-top:10px;min-height:44px;background:linear-gradient(110deg,#c28a37,#8a5a24)!important;color:#fff!important}\
+ @keyframes hokmFlyIn{from{opacity:0;transform:translateY(25px) scale(.72) rotate(-9deg)}to{opacity:1;transform:translateY(0) scale(1) rotate(0)}}@keyframes hokmPulse{50%{box-shadow:0 0 0 4px #ffc85722,0 0 25px #ffc85788}}\
+ @media(max-width:480px){.hokm-arena{min-height:340px;padding:55px 3px 68px;border-width:5px}.hokm-center{min-height:195px}.hokm-trick{height:185px}.hokm-player{padding:5px 6px;gap:4px;max-width:45%}.hokm-avatar{width:24px;height:24px;font-size:14px}.hokm-player-meta b{font-size:10px}.hokm-player-meta small{font-size:8px}.hokm-card-small{width:43px;height:62px}.hokm-hand{justify-content:flex-start;gap:0;padding-left:4px;padding-right:4px}.hokm-hand button{margin-left:-5px}.hokm-hand button:first-child{margin-left:0}.hokm-suits button{min-height:62px;font-size:12px}.hokm-suits button b{font-size:24px}}\
+ </style><div class="hokm-shell">';
+ html+='<div class="hokm-head"><span class="hokm-stat">💰 جایزه <b>'+Number(r.pot||0).toLocaleString('fa-IR')+'</b></span><span class="hokm-stat">🎯 هدف <b>'+Number(r.target_hands||0).toLocaleString('fa-IR')+'</b></span><span class="hokm-stat">ورودی <b>'+Number(r.entry_fee||0).toLocaleString('fa-IR')+'</b></span></div>';
+ if(r.status!=='waiting')html+='<div class="hokm-score"><span>🔵 تیم ۱ · '+Number(r.team1_matches||0)+' برد</span><span>🔴 تیم ۲ · '+Number(r.team2_matches||0)+' برد</span></div>';
  if(r.status==='waiting'){
-  html+=`<div class="mu">برای شروع باید هر چهار جایگاه پر شود. جایگاه‌های ۱ و ۳ هم‌تیمی‌اند و جایگاه‌های ۲ و ۴ هم‌تیمی.</div>`;
-  if(isOwner)html+='<button id="hokmStart" style="width:100%;margin-top:10px" '+(players.length!==4?'disabled':'')+'>🚀 شروع و پخش کارت‌ها</button><button id="hokmCancel" class="r" style="width:100%;margin-top:8px">لغو اتاق و بازگشت سکه‌ها</button>';
- }else{
-  html+=`<div class="row"><span class="coin">تیم ۱: ${r.team1_matches||0} برد</span><span class="coin">تیم ۲: ${r.team2_matches||0} برد</span></div>`;
-  if(r.status==='choosing_trump'){
-   html+=`<h3>حاکم: جایگاه ${Number(r.hakim_seat)+1}</h3>`;
-   if(seat===Number(r.hakim_seat))html+='<div class="mu">خال حکم را انتخاب کن:</div><div class="row">'+Object.entries(hokmSuitName).map(([k,v])=>`<button class="g" data-hokm-suit="${k}">${v}</button>`).join('')+'</div>';
-   else html+='<div class="mu">منتظر انتخاب خال حکم توسط حاکم...</div>';
-  }else if(r.status==='playing'){
-   html+=`<style>
-   .hokm-table{background:radial-gradient(ellipse at center,#176b48,#073b2a);border:5px solid #8b6338;border-radius:22px;padding:12px;color:#fff;box-shadow:inset 0 0 18px #001b12;margin:10px 0}
-   .hokm-trick{position:relative;height:245px;max-width:430px;margin:8px auto;border-radius:50%;background:radial-gradient(ellipse,#20835a55,transparent 68%)}
-   .hokm-played{position:absolute;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;animation:hokmDrop .22s ease-out}
-   .hokm-played.bottom{left:50%;bottom:0;transform:translateX(-50%)}
-   .hokm-played.top{left:50%;top:0;transform:translateX(-50%)}
-   .hokm-played.left{left:4px;top:50%;transform:translateY(-50%)}
-   .hokm-played.right{right:4px;top:50%;transform:translateY(-50%)}
-   @keyframes hokmDrop{from{opacity:0;scale:.7}to{opacity:1;scale:1}}
-   .hokm-card{width:62px;height:88px;background:#fff;border:1px solid #d5d5d5;border-radius:8px;display:inline-flex;position:relative;flex-direction:column;justify-content:space-between;padding:5px;box-sizing:border-box;color:#111;box-shadow:0 2px 5px #0005;font-family:Arial,sans-serif;flex:none}
-   .hokm-card.red{color:#d21f32}.hokm-card.black{color:#171717}
-   .hokm-corner{font-size:15px;line-height:14px;font-weight:800;align-self:flex-start;text-align:center}
-   .hokm-center{font-size:30px;line-height:30px;align-self:center}
-   .hokm-bottom{font-size:15px;font-weight:800;align-self:flex-end;transform:rotate(180deg)}
-   .hokm-card-small{width:49px;height:70px}
-   .hokm-hand{display:flex;gap:5px;overflow-x:auto;padding:8px 3px 12px;align-items:flex-end}
-   .hokm-hand button{background:transparent!important;border:0!important;padding:0!important;min-width:0!important;min-height:0!important}
-   .hokm-hand button:disabled{opacity:.55}
-   .hokm-hand button:not(:disabled):active .hokm-card{transform:translateY(-7px)}
-   @media(max-width:420px){.hokm-card{width:53px;height:78px}.hokm-hand{gap:3px}}
-   </style>
-   <h3>خال حکم: ${hokmSuitName[r.trump_suit]||r.trump_suit} · نوبت جایگاه ${Number(r.turn_seat)+1}</h3>
-   <div class="hokm-table"><b>🃏 کارت‌های روی زمین</b><div class="hokm-trick">${(r.trick_cards||[]).map(x=>{const rel=(Number(x.seat)-seat+4)%4;const pos=['bottom','left','top','right'][rel];return `<div class="hokm-played ${pos}">جایگاه ${Number(x.seat)+1} ${hokmCardFace(x.card,true)}</div>`;}).join('')||'<span style="position:absolute;inset:0;display:grid;place-items:center;opacity:.8">هنوز کارتی بازی نشده</span>'}</div></div>`;
-   const hand=st.my_hand||[];html+='<h3>🂠 کارت‌های تو</h3><div class="hokm-hand">'+hand.map(c=>`<button type="button" data-hokm-card="${esc(c)}" aria-label="بازی کارت ${esc(c)}" ${Number(r.turn_seat)!==seat?'disabled':''}>${hokmCardFace(c)}</button>`).join('')+'</div>';
-   if(Number(r.turn_seat)!==seat)html+='<div class="mu">منتظر نوبت خودت بمان.</div>';
-  }else if(r.status==='finished'){html+=`<h2>🏆 تیم ${r.winner_team} برنده مسابقه شد!</h2><div class="mu">جایزه کل به‌طور مساوی بین دو عضو تیم برنده تقسیم شد.</div><button id="hokmNewRoom" class="g">ساخت اتاق جدید</button>`;}
+  html+='<div class="hokm-arena">'+playerHtml+'<div class="hokm-center"><div class="hokm-trick"><div class="hokm-trick-label">♠ ♥ ♦ ♣<br>میز حکم آماده بازی است</div></div></div></div><div class="hokm-note">چهار جایگاه را پر کنید تا بازی آغاز شود. جایگاه‌های روبه‌رو هم‌تیمی هستند.</div>';
+  if(isOwner)html+='<button id="hokmStart" class="hokm-action" '+(players.length!==4?'disabled':'')+'>🚀 شروع بازی و پخش کارت‌ها</button><button id="hokmCancel" class="r" style="width:100%;margin-top:8px">لغو اتاق و بازگشت سکه‌ها</button>';
+ }else if(r.status==='choosing_trump'){
+  html+='<div class="hokm-arena">'+playerHtml+'<div class="hokm-center"><div class="hokm-trick"><div class="hokm-trick-label">👑<br>حاکم خال حکم را انتخاب می‌کند</div></div></div></div><div class="hokm-note">حاکم: جایگاه '+(Number(r.hakim_seat)+1)+'</div>';
+  if(seat===Number(r.hakim_seat))html+='<div class="hokm-note">خال حکم را انتخاب کن</div><div class="hokm-suits">'+Object.entries(hokmSuitName).map(([k,v])=>'<button class="'+('SH'.includes(k)?'red':'black')+'" data-hokm-suit="'+k+'"><b>'+({S:'♠',H:'♥',D:'♦',C:'♣'}[k])+'</b>'+v+'</button>').join('')+'</div>';
+  else html+='<div class="hokm-note">منتظر انتخاب خال حکم توسط حاکم...</div>';
+ }else if(r.status==='playing'){
+  const trick=(r.trick_cards||[]).map(x=>{const rel=(Number(x.seat)-seat+4)%4,pos=['bottom','left','top','right'][rel];return '<div class="hokm-played '+pos+'">جایگاه '+(Number(x.seat)+1)+hokmCardFace(x.card,true)+'</div>';}).join('');
+  const hand=st.my_hand||[];
+  html+='<div class="hokm-note"><span class="hokm-trump">حکم '+(hokmSuitName[r.trump_suit]||r.trump_suit)+' · '+({S:'♠',H:'♥',D:'♦',C:'♣'}[r.trump_suit]||'')+'</span>　 نوبت جایگاه '+(Number(r.turn_seat)+1)+'</div>';
+  html+='<div class="hokm-arena">'+playerHtml+'<div class="hokm-center"><div class="hokm-trick">'+(trick||'<div class="hokm-trick-label">کارت اول را روی میز بینداز 🃏</div>')+'</div></div></div>';
+  html+='<div class="hokm-hand-wrap"><div class="hokm-hand-title"><b>🂠 کارت‌های دست تو</b><span>'+hand.length+' کارت</span></div><div class="hokm-hand">'+hand.map(c=>'<button type="button" data-hokm-card="'+esc(c)+'" aria-label="بازی کارت '+esc(c)+'" '+(Number(r.turn_seat)!==seat?'disabled':'')+'>'+hokmCardFace(c)+'</button>').join('')+'</div></div>';
+  if(Number(r.turn_seat)!==seat)html+='<div class="hokm-note">⏳ منتظر نوبت تو...</div>';
+ }else if(r.status==='finished'){
+  html+='<div class="hokm-arena">'+playerHtml+'<div class="hokm-center"><div class="hokm-trick"><div class="hokm-trick-label">🏆<br>تیم '+r.winner_team+' برنده مسابقه شد!</div></div></div></div><button id="hokmNewRoom" class="hokm-action">ساخت اتاق جدید</button>';
  }
+ html+='</div>';
  box.innerHTML=html;
- const start=$('#hokmStart');if(start)start.onclick=async()=>{start.disabled=true;try{await gameRpc('hokm_start_room',{p_room:id});const st=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(st,id);}catch(e){alert(hokmError(e));start.disabled=false;}};
+ const start=$('#hokmStart');if(start)start.onclick=async()=>{start.disabled=true;try{await gameRpc('hokm_start_room',{p_room:id});const state=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(state,id);}catch(e){alert(hokmError(e));start.disabled=false;}};
  const cancel=$('#hokmCancel');if(cancel)cancel.onclick=async()=>{if(!confirm('اتاق لغو شود و سکه‌های پرداخت‌شده به همه برگردد؟'))return;cancel.disabled=true;try{await gameRpc('hokm_cancel_room',{p_room:id});localStorage.removeItem('hokm_room_id');vHokmLobby();}catch(e){alert(hokmError(e));cancel.disabled=false;}};
- box.querySelectorAll('[data-hokm-suit]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await gameRpc('hokm_choose_trump',{p_room:id,p_suit:b.dataset.hokmSuit});const st=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(st,id);}catch(e){alert(hokmError(e));b.disabled=false;}});
- box.querySelectorAll('[data-hokm-card]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await gameRpc('hokm_play_card',{p_room:id,p_card:b.dataset.hokmCard});const st=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(st,id);}catch(e){alert(hokmError(e));b.disabled=false;}});
+ box.querySelectorAll('[data-hokm-suit]').forEach(btn=>btn.onclick=async()=>{btn.disabled=true;try{await gameRpc('hokm_choose_trump',{p_room:id,p_suit:btn.dataset.hokmSuit});const state=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(state,id);}catch(e){alert(hokmError(e));btn.disabled=false;}});
+ box.querySelectorAll('[data-hokm-card]').forEach(btn=>btn.onclick=async()=>{btn.disabled=true;try{await gameRpc('hokm_play_card',{p_room:id,p_card:btn.dataset.hokmCard});const state=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(state,id);}catch(e){alert(hokmError(e));btn.disabled=false;}});
  const fresh=$('#hokmNewRoom');if(fresh)fresh.onclick=()=>vHokmLobby();
 }
 function vMultiRoom(){
