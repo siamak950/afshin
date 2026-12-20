@@ -928,7 +928,7 @@ def ai_chat_reply(chat, prompt):
 def menu():
     return {"keyboard":[
         [{"text":"🌐 بخش اینترنت"}],
-        [{"text":"🎮 لیوان و توپ","web_app":{"url":"https://siamak950.github.io/afshin/"}}]
+        [{"text":"🎮 لیوان و توپ","web_app":{"url":"https://siamak950.github.io/afshin/?v=20261220-2"}}]
     ],"resize_keyboard":True,"is_persistent":True}
 
 def internet_menu(chat):
