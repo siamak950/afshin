@@ -360,7 +360,7 @@ async function boot(){
   authSession=session;
   me={n:p.username,loginUsername:p.admin_login_username||p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
   TGAPP=getTGAPP();if(TGAPP){TGAPP.ready();TGAPP.expand();}
-  me.admin?vAdmin():vLobby();frame();
+  me.admin?vAdmin():vLobby();
  }catch(e){try{localStorage.removeItem('game_session')}catch(_){}login();}
 }
 function doBack(){if(!me)return;const d=$('#dw');if(d&&d.classList.contains('open'))return closeDr();if(!me.admin&&watch){leave();vLobby()}}
