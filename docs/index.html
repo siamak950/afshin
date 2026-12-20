@@ -215,7 +215,7 @@ function step(g){const b=g.b,ev=[];b.vy+=.05;b.x+=b.vx;b.y+=b.vy;b.vx*=.996;
 function frame(){requestAnimationFrame(frame);const n=Date.now();
  for(const g of games){
   if(g.serverMode){
-   if(g.ph==='drop'&&g.serverCup!=null){const t=Math.min(1,(n-g.animStart)/2600),ease=t*t*(3-2*t),targetX=(g.serverCup+.5)*(W/5);g.b.x=W/2+(targetX-W/2)*ease+Math.sin(t*Math.PI*8)*(1-t)*13;g.b.y=24+(H-50)*ease;if(t>=1){g.b.x=targetX;g.b.y=H-24;g.land=g.serverCup;g.ph='res';g.t=n;g.win=g.serverPrize?[g.pl[0]]:[];g.dead=false;g.pl[0].gain=g.serverPrize;g.chat.push({n:'سیستم',m:g.serverPrize?'🏆 برنده شدی! ۴۰ سکه به موجودی سرور اضافه شد.':'این دور باختی؛ ۱۰ سکه به قلک باخت‌ها منتقل شد.'});if(g.serverPrize)burst();}}
+   if(g.ph==='drop'&&g.serverCup!=null){const t=Math.min(1,(n-g.animStart)/(g.multiplayer?5200:2600)),ease=t*t*(3-2*t),targetX=(g.serverCup+.5)*(W/g.k);g.b.x=W/2+(targetX-W/2)*ease+Math.sin(t*Math.PI*8)*(1-t)*13;g.b.y=24+(H-50)*ease;if(t>=1){g.b.x=targetX;g.b.y=H-24;g.land=g.serverCup;g.ph='res';g.t=n;g.win=g.multiplayer?g.pl.filter(p=>(g.serverWinners||[]).includes(p.authId)):(g.serverPrize?[g.pl[0]]:[]);g.dead=false;if(g.multiplayer){g.pl.forEach(p=>p.gain=(g.serverWinners||[]).includes(p.authId)?Math.floor(g.bt*g.m):0);g.chat.push({n:'سیستم',m:g.win.length?'🏆 برندگان: '+g.win.map(p=>p.n).join('، '):'این دور برنده‌ای نداشت.'});}else{g.pl[0].gain=g.serverPrize;g.chat.push({n:'سیستم',m:g.serverPrize?'🏆 برنده شدی! جایزه در سرور ثبت شد.':'این دور باختی؛ ۱۰ سکه به قلک باخت‌ها منتقل شد.'});}if(g.win.length)burst();}}
    else if(g.ph==='res'&&n-g.t>4500){g.ph='bet';g.t=n;g.pl.forEach(p=>{p.rdy=false;p.cup=null;p.gain=0});g.serverCup=null;g.serverPrize=0;g.land=null;g.win=[];g.b=null;const b=$('#jn');if(b){b.disabled=false;b.textContent='▶️ ثبت شرط و شروع'}const sc=$('#scp');if(sc)sc.textContent='—';const jm=$('#jm');if(jm)jm.textContent='برای دور بعد یک لیوان انتخاب کن.';}
    g.last=n;continue;
   }
@@ -277,7 +277,7 @@ function draw(g){
 /* ---------- رابط ---------- */
 const topBar=()=>`<b>${esc(me.n)}</b>${me.admin?'<span class="coin">'+(me.sub?'🛡️ مدیر محدود':'👑 مدیر')+'</span>':'<span class="coin">🪙 <span id="cn">'+me.coins+'</span></span><span class="coin" id="skb"></span>'}<span class="sp"></span>${!me.admin&&watch?'<button class="g" id="bk">⬅️</button>':''}<button class="g" id="mn">☰</button><button class="g" id="mu">🔊</button><button class="g" id="ex">خروج</button>`;
 function bindTop(){if($('#bk'))$('#bk').onclick=back;if($('#mn'))$('#mn').onclick=()=>openDr();$('#mu').onclick=()=>{mute=!mute;$('#mu').textContent=mute?'🔇':'🔊'};$('#ex').onclick=()=>{clearInterval(Q&&Q.i);Q=null;try{localStorage.removeItem('plk2s');localStorage.removeItem('game_session')}catch(e){}authSession=null;leave();login()}}
-function leave(){if(chatPollTimer){clearInterval(chatPollTimer);chatPollTimer=null}if(watch&&me&&!me.admin){const p=watch.pl.find(p=>p.h&&p.n==me.n);if(p)p.h=false}watch=null;hl=null}
+function leave(){if(chatPollTimer){clearInterval(chatPollTimer);chatPollTimer=null}if(roomPollTimer){clearInterval(roomPollTimer);roomPollTimer=null}if(watch&&watch.multiplayer)games=games.filter(x=>x!==watch);if(watch&&me&&!me.admin){const p=watch.pl.find(p=>p.h&&p.n==me.n);if(p)p.h=false}watch=null;hl=null;activeRoomId=null;activeRoomCode='';roomState=null}
 function mkDr(p){const d=document.createElement('div');d.className='dw';d.id='dw';d.innerHTML=`<div class="scr" id="scr"></div><div class="dr"><div class="dh"><div class="tb">${p.map((x,i)=>`<button class="g" data-t="${i}">${x[0]}</button>`).join('')}</div><button class="g" id="dx">✕</button></div><div class="dbd">${p.map((x,i)=>`<div class="tp" id="tp${i}">${x[1]}</div>`).join('')}</div></div>`;$('#app').appendChild(d);d.onclick=e=>{const t=e.target.dataset.t;if(t!=null)tab(+t);else if(e.target.id=='scr'||e.target.id=='dx')back()};tab(0)}
 function tab(i){document.querySelectorAll('.tp').forEach((x,j)=>x.classList.toggle('on',j==i));document.querySelectorAll('.tb button').forEach((x,j)=>x.classList.toggle('on',j==i))}
 function openDr(i){const d=$('#dw');if(!d)return;if(i!=null)tab(i);if(!d.classList.contains('open')){d.classList.add('open');try{history.pushState({d:1},'')}catch(e){}}}
@@ -435,17 +435,119 @@ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'
  $('#loginPass').addEventListener('keydown',e=>{if(e.key==='Enter')$('#loginBtn').click()});
  $('#regPass2').addEventListener('keydown',e=>{if(e.key==='Enter')$('#registerBtn').click()});
 }
+let activeRoomId=null,activeRoomCode='',roomPollTimer=null,roomState=null;
+function makeRoomCode(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let out='';for(let i=0;i<6;i++)out+=chars[Math.floor(Math.random()*chars.length)];return out}
+async function refreshOwnBalance(){try{const p=await fetch(SB_BASE+'/rest/v1/game_profiles?select=coins&id=eq.'+encodeURIComponent(me.authId),{headers:{apikey:SB_KEY,Authorization:'Bearer '+authSession.access_token},cache:'no-store'});if(p.ok){const rows=await p.json();if(rows[0]){me.coins=Number(rows[0].coins)||0;const cn=$('#cn');if(cn)cn.textContent=me.coins.toLocaleString('fa-IR')}}}catch(e){}}
+async function createMultiRoom(capacity){
+ const msg=$('#multiMsg'),btn=$('#createMultiRoom');if(btn)btn.disabled=true;
+ try{
+  const code=makeRoomCode();
+  const id=await gameRpc('game_create_room',{p_code:code,p_capacity:capacity,p_bet:10,p_multiplier:4});
+  await openMultiRoom(id,code);
+ }catch(e){if(msg)msg.textContent='❌ ساخت اتاق انجام نشد: '+(e.message||e)}
+ finally{if(btn)btn.disabled=false}
+}
+async function joinMultiRoom(code){
+ const msg=$('#multiMsg'),clean=String(code||'').trim().toUpperCase();
+ if(!/^[A-Z0-9]{5,12}$/.test(clean)){if(msg)msg.textContent='کد اتاق معتبر نیست.';return}
+ const btn=$('#joinMultiRoom');if(btn)btn.disabled=true;
+ try{const id=await gameRpc('game_join_room',{p_code:clean});await openMultiRoom(id,clean)}
+ catch(e){if(msg)msg.textContent='❌ ورود به اتاق انجام نشد: '+(e.message||e)}
+ finally{if(btn)btn.disabled=false}
+}
+async function openMultiRoom(id,code){
+ if(roomPollTimer)clearInterval(roomPollTimer);
+ if(watch&&watch.multiplayer)games=games.filter(x=>x!==watch);
+ activeRoomId=id;activeRoomCode=code||'';roomState=null;
+ const g={id:'R-'+id,size:10,k:10,m:4,bt:10,gp:0,pl:[],chat:[],ph:'bet',t:Date.now(),last:Date.now(),acc:0,nc:0,seed:u32(),win:[],multiplayer:true,serverMode:true,sup:new Set(),gold:-1,serverCup:null,currentRoundId:null};
+ watch=g;hl=me.n;games.push(g);vMultiRoom();await roomRefresh();roomPollTimer=setInterval(roomRefresh,2200);
+}
+async function roomRefresh(){
+ if(!activeRoomId||!watch||!watch.multiplayer||!authSession)return;
+ try{
+  const snap=await gameRpc('game_room_snapshot',{p_room:activeRoomId});
+  roomState=snap;const room=snap.room,oldRound=watch.currentRoundId;
+  watch.k=10;watch.size=Number(room.capacity);watch.bt=Number(room.bet);watch.m=Number(room.multiplier);
+  watch.pl=(snap.players||[]).map(p=>({n:p.username,h:p.user_id===me.authId,authId:p.user_id,role:p.role,rdy:!!p.ready,cup:p.cup==null?null:Number(p.cup),gain:0}));
+  const r=snap.round;
+  if(room.status==='waiting'&&oldRound&&watch.ph==='res'){
+   watch.currentRoundId=null;watch.serverCup=null;watch.serverWinners=[];watch.serverPrize=0;watch.ph='bet';watch.dead=false;watch.land=null;watch.win=[];
+  }
+  if(r&&r.status==='settled'&&r.id!==watch.currentRoundId){
+   watch.currentRoundId=r.id;watch.serverCup=Number(r.winning_cup);watch.serverWinners=r.winners||[];
+   watch.serverPrize=watch.serverWinners.includes(me.authId)?Math.floor(watch.bt*watch.m):0;
+   watch.ph='drop';watch.animStart=Date.now();watch.b={x:W/2,y:24,vx:0,vy:0};watch.dead=false;watch.land=null;watch.win=[];
+   watch.chat.push({n:'سیستم',m:'✅ نتیجه این دور در سرور ثبت شد. توپ در حال حرکت است...'});
+   await refreshOwnBalance();
+  }
+  if(r&&r.status==='settled'&&watch.ph==='res'){
+   watch.serverWinners=r.winners||[];
+  }
+  const rp=$('#roomPlayers');
+  if(rp)rp.innerHTML=(snap.players||[]).map(p=>'<div class="row"><span style="flex:1">👤 '+esc(p.username)+(p.user_id===room.owner_id?' 👑 میزبان':'')+'</span><span class="mu">'+(p.ready?'✅ آماده':'⏳ انتخاب لیوان')+(p.cup==null?'':' · لیوان '+(Number(p.cup)+1))+'</span></div>').join('')+
+   '<div class="mu">ظرفیت: '+snap.players.length+' از '+room.capacity+' نفر · شرط هر نفر: ۱۰ سکه · ضریب: ×'+room.multiplier+'</div>';
+  const full=snap.players.length===Number(room.capacity),ready=snap.players.every(p=>p.ready);
+  const host=room.owner_id===me.authId;
+  const start=$('#startRoom');if(start){start.style.display=host?'':'none';start.disabled=!(full&&ready&&room.status==='waiting');}
+  const next=$('#nextRoom');if(next){next.style.display=host&&room.status==='finished'?'':'none';}
+  const readyBtn=$('#jn');if(readyBtn){const own=snap.players.find(p=>p.user_id===me.authId);readyBtn.disabled=room.status!=='waiting'||!own||own.ready;readyBtn.textContent=own&&own.ready?'✅ انتخاب ثبت شد':'ثبت انتخاب و پرداخت ۱۰ سکه';}
+  const info=$('#roomStatus');if(info){
+   if(room.status==='waiting')info.textContent=host?'اتاق آماده است. پس از ورود همه و ثبت انتخاب‌ها، شروع را بزن.':'منتظر میزبان و آماده‌شدن همه بازیکنان...';
+   else if(room.status==='playing')info.textContent='🎬 بازی در حال اجراست...';
+   else if(room.status==='finished')info.textContent='🏁 این دور تمام شد. '+(host?'برای دور بعد دکمه دور بعد را بزن.':'منتظر شروع دور بعد توسط میزبان بمان.');
+  }
+  const codeBox=$('#roomCode');if(codeBox)codeBox.textContent=room.code;
+  ui(Date.now());
+ }catch(e){const st=$('#roomStatus');if(st)st.textContent='❌ خطا در همگام‌سازی اتاق: '+(e.message||e)}
+}
+async function submitMultiChoice(){
+ const p=watch&&watch.pl.find(x=>x.h&&x.authId===me.authId),status=$('#roomStatus');
+ if(!p||p.cup==null){if(status)status.textContent='اول یکی از ۱۰ لیوان را انتخاب کن.';return}
+ const b=$('#jn');if(b)b.disabled=true;
+ try{await gameRpc('game_submit_bet',{p_room:activeRoomId,p_cup:p.cup});await refreshOwnBalance();await roomRefresh();}
+ catch(e){if(status)status.textContent='❌ ثبت انتخاب انجام نشد: '+(e.message||e);if(b)b.disabled=false}
+}
+async function startMultiRound(){
+ const b=$('#startRoom'),status=$('#roomStatus');if(b)b.disabled=true;
+ try{
+  await gameRpc('game_start_round',{p_room:activeRoomId});
+  await gameRpc('game_finish_round',{p_room:activeRoomId});
+  await roomRefresh();
+ }catch(e){if(status)status.textContent='❌ شروع بازی انجام نشد: '+(e.message||e);if(b)b.disabled=false}
+}
+async function nextMultiRound(){
+ const b=$('#nextRoom'),status=$('#roomStatus');if(b)b.disabled=true;
+ try{await gameRpc('game_room_next_round',{p_room:activeRoomId});await roomRefresh();}
+ catch(e){if(status)status.textContent='❌ دور بعد شروع نشد: '+(e.message||e);if(b)b.disabled=false}
+}
 function vLobby(){
- const size=1,serverBet=10,serverMult=4;
+ const serverBet=10;
  const a=$('#app');a.className='';
- a.innerHTML=`<div class="top">${topBar()}</div><div id="ticker" class="ticker" style="margin:8px auto;max-width:620px"><span class="ticker-label">📢 اطلاعیه</span><div class="ticker-track"><span id="tickerText" class="ticker-text"></span></div></div><div class="auth"><div class="c lg"><h3>🎮 انتخاب بازی</h3><div class="seg"><button class="on" disabled>تک‌نفره · آنلاین</button><button disabled title="به‌زودی">۲ نفره · به‌زودی</button><button disabled title="به‌زودی">۵ نفره · به‌زودی</button><button disabled title="به‌زودی">۱۰ نفره · به‌زودی</button></div><div class="msg" id="mi" style="max-width:none">شرط ثابت سرور: <b class="coin">${serverBet}</b> سکه · ضریب: <b class="coin">×${serverMult}</b> · جایزه برد: <b class="coin">${serverBet*serverMult}</b> سکه<br>۵ لیوان · نتیجه و موجودی فقط در سرور محاسبه می‌شوند.</div><button id="fd">🎯 ورود به بازی آنلاین</button><div class="msg" id="qs"></div><div class="mu" style="text-align:center">بازی چندنفره پس از اتصال کامل اتاق‌ها فعال می‌شود.</div></div></div>`;
- mkDr([['🏆 برترین‌ها','<div class="seg" id="lbt"><button class="on" data-d="1">امروز</button><button data-d="7">این هفته</button></div><div id="lbl" class="mu"></div>'],['🎨 ظاهر','<div id="sks" class="mu"></div>'],['ℹ️ قوانین','<div class="mu">در هر دور ۱۰ سکه از موجودی سرور کسر می‌شود. در صورت برد، ۴۰ سکه به موجودی سرور اضافه می‌شود. در صورت باخت، ۱۰ سکه به قلک باخت‌ها منتقل می‌شود.</div><div class="mu">نتیجه، برد، باخت و موجودی توسط Supabase تعیین می‌شوند. انیمیشن گوشی فقط نمایش نتیجه است.</div><div class="mu">سکه‌ها مجازی‌اند و ارزش نقدی ندارند.</div>'],...PP()]);
+ a.innerHTML=`<div class="top">${topBar()}</div><div id="ticker" class="ticker" style="margin:8px auto;max-width:620px"><span class="ticker-label">📢 اطلاعیه</span><div class="ticker-track"><span id="tickerText" class="ticker-text"></span></div></div><div class="auth"><div class="c lg"><h3>🎮 انتخاب حالت بازی</h3><div class="msg" id="mi" style="max-width:none">شرط هر بازیکن: <b class="coin">۱۰</b> سکه · ضریب جایزه: طبق تنظیم مدیر · نتیجه و موجودی فقط در سرور محاسبه می‌شوند.</div><h3>👥 ساخت اتاق چندنفره</h3><div class="seg" id="multiSizes"><button class="on" data-cap="2">۲ نفره</button><button data-cap="5">۵ نفره</button><button data-cap="10">۱۰ نفره</button></div><button id="createMultiRoom" style="width:100%">➕ ساخت اتاق و دریافت کد دعوت</button><div class="row"><input id="joinCode" maxlength="12" dir="ltr" placeholder="کد دعوت اتاق"><button id="joinMultiRoom">ورود به اتاق</button></div><div class="mu" id="multiMsg"></div><hr><h3>🎯 بازی تک‌نفره</h3><div class="mu">۵ لیوان · شرط ۱۰ سکه · نتیجه از سرور دریافت می‌شود.</div><button id="fd" class="g" style="width:100%">ورود به بازی تک‌نفره</button><div class="msg" id="qs"></div></div></div>`;
+ mkDr([['🏆 برترین‌ها','<div class="seg" id="lbt"><button class="on" data-d="1">امروز</button><button data-d="7">این هفته</button></div><div id="lbl" class="mu"></div>'],['🎨 ظاهر','<div id="sks" class="mu"></div>'],['ℹ️ قوانین','<div class="mu">در حالت چندنفره، هر بازیکن ۱۰ سکه شرط می‌بندد. نتیجه و پرداخت جایزه به‌صورت امن در سرور ثبت می‌شود. سکه‌ها مجازی‌اند و ارزش نقدی ندارند.</div>'],...PP()]);
  bindTop();
+ let cap=2;const sizes=$('#multiSizes');sizes.onclick=e=>{const b=e.target.closest('[data-cap]');if(!b)return;cap=Number(b.dataset.cap);sizes.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));};
+ $('#createMultiRoom').onclick=()=>createMultiRoom(cap);
+ $('#joinMultiRoom').onclick=()=>joinMultiRoom($('#joinCode').value);
+ $('#joinCode').onkeydown=e=>{if(e.key==='Enter')joinMultiRoom($('#joinCode').value)};
  $('#fd').onclick=()=>{try{watch=mk(1,[me.n]);watch.serverMode=true;watch.bt=10;watch.m=4;watch.gold=-1;watch.sup=new Set();watch.c=2;vGame()}catch(e){const q=$('#qs');if(q)q.textContent='❌ ورود به بازی ناموفق بود: '+(e.message||String(e));}};
  try{lbInit()}catch(e){console.error('leaderboard init:',e)}
  try{pInit()}catch(e){console.error('player panel init:',e)}
  refreshAnnouncement();if(window.announcementTimer)clearInterval(window.announcementTimer);window.announcementTimer=setInterval(refreshAnnouncement,15000);
-}function vGame(){
+ const invite=new URLSearchParams(location.search).get('room');if(invite){$('#joinCode').value=invite;setTimeout(()=>joinMultiRoom(invite),300)}
+}
+function vMultiRoom(){
+ const g=watch;
+ shell([['🥛 اتاق بازی',`<div class="c"><h3>👥 اتاق ${g.size} نفره</h3><div class="mu">کد دعوت: <b id="roomCode" dir="ltr">${esc(activeRoomCode)}</b></div><div class="row"><button class="g" id="copyRoom">📋 کپی لینک دعوت</button><button class="g" id="shareRoom">📨 اشتراک‌گذاری</button><button class="r" id="lv">بازگشت</button></div><div id="roomPlayers" class="mu">در حال دریافت بازیکنان...</div><h3 style="margin-top:10px">🥛 یکی از ۱۰ لیوان را انتخاب کن</h3><div class="cg" id="cg">${Array.from({length:10},(_,i)=>`<button data-c="${i}">${i+1}</button>`).join('')}</div><div class="row"><button id="jn">ثبت انتخاب و پرداخت ۱۰ سکه</button><button id="startRoom" style="display:none">🚀 شروع بازی</button><button id="nextRoom" style="display:none">🔁 دور بعد</button></div><div class="mu" id="roomStatus">در حال اتصال...</div></div>`]],`<button class="g" data-o="0">👥 اتاق</button><button class="g" data-o="1">👤 بازیکنان</button><button class="g" data-o="2">💬 چت</button>`);
+ $('#lv').onclick=()=>{if(roomPollTimer)clearInterval(roomPollTimer);roomPollTimer=null;games=games.filter(x=>x!==watch);watch=null;activeRoomId=null;activeRoomCode='';roomState=null;vLobby()};
+ $('#cg').onclick=e=>{const b=e.target.closest('[data-c]');if(!b||!watch||watch.ph!=='bet')return;const p=watch.pl.find(x=>x.h&&x.authId===me.authId);if(!p||p.rdy)return;p.cup=Number(b.dataset.c);const sc=$('#roomStatus');if(sc)sc.textContent='انتخاب شد: لیوان '+(p.cup+1);document.querySelectorAll('#cg button').forEach(x=>x.classList.toggle('on',x===b));};
+ $('#jn').onclick=submitMultiChoice;$('#startRoom').onclick=startMultiRound;$('#nextRoom').onclick=nextMultiRound;
+ const inviteUrl=()=>location.origin+location.pathname+'?room='+encodeURIComponent(activeRoomCode);
+ $('#copyRoom').onclick=async()=>{try{await navigator.clipboard.writeText(inviteUrl());$('#roomStatus').textContent='✅ لینک دعوت کپی شد.'}catch(e){$('#roomStatus').textContent='کد دعوت: '+activeRoomCode}};
+ $('#shareRoom').onclick=()=>{const url=inviteUrl();if(navigator.share)navigator.share({title:'دعوت به بازی لیوان و توپ',text:'برای ورود به اتاق '+activeRoomCode از این لینک استفاده کن.',url}).catch(()=>{});else $('#copyRoom').click()};
+ $('#cv').onpointerdown=e=>{if(!watch||watch.ph!=='bet')return;const p=watch.pl.find(x=>x.h&&x.authId===me.authId);if(!p||p.rdy)return;const r=e.target.getBoundingClientRect();p.cup=Math.min(9,Math.max(0,Math.floor((e.clientX-r.left)/r.width*10)));document.querySelectorAll('#cg button').forEach((x,i)=>x.classList.toggle('on',i===p.cup));const st=$('#roomStatus');if(st)st.textContent='انتخاب شد: لیوان '+(p.cup+1)};
+}
+function vGame(){
  const g=watch;
  try{history.pushState({d:1},'')}catch(e){}
  shell([['🥛 بازی',`<div class="c"><h3>🎯 شرایط بازی آنلاین</h3><div class="mu">شرط: <b class="coin">۱۰</b> سکه · ضریب: <b class="coin">×۴</b> · جایزه برد: <b class="coin">۴۰</b> سکه<br>۵ لیوان · نتیجه از سرور دریافت می‌شود.</div><h3 style="margin-top:8px">🥛 لیوان خود را انتخاب کنید</h3><div class="mu">روی لیوان بزنید · انتخاب شما: <b id="scp">—</b></div><div class="cg" id="cg">${Array.from({length:5},(_,i)=>`<button data-c="${i}">${i+1}</button>`).join('')}</div><div class="row"><button class="r" id="lv">⬅️ بازگشت</button></div></div>`]],`<button id="jn">▶️ ثبت شرط و شروع</button><button class="g" data-o="0">🥛</button><button class="g" data-o="1">👥</button><button class="g" data-o="2">💬</button>`);
