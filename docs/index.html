@@ -69,7 +69,7 @@ button.g.on{background:var(--pr)}html,body{overflow:hidden}#app{height:100dvh;mi
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div style="min-height:100dvh;display:grid;place-items:center;background:#101538;color:#fff;font:16px Tahoma;text-align:center;padding:24px">در حال بارگذاری بازی…</div></div>
 <script>
 const getTGAPP=()=>window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null; let TGAPP=getTGAPP(); if(TGAPP){TGAPP.ready();TGAPP.expand();}
 function getTelegramInitData(){const app=getTGAPP();if(app&&app.initData)return app.initData;const hash=new URLSearchParams(location.hash.replace(/^#/,'')).get('tgWebAppData');if(hash)return hash;return new URLSearchParams(location.search).get('tgWebAppData')||'';}
@@ -306,7 +306,14 @@ function doBack(){if(!me)return;const d=$('#dw');if(d&&d.classList.contains('ope
 function back(){history.state&&history.state.d?history.back():doBack()}
 
 window.addEventListener('popstate',doBack);
-boot();frame();
+function showFatalError(message){
+ const box=document.getElementById('app');
+ if(!box)return;
+ box.innerHTML='<div style="min-height:100dvh;display:grid;place-items:center;background:#101538;color:#fff;font:15px Tahoma;text-align:center;padding:24px;direction:rtl"><div style="max-width:560px;background:#1c2348;border:1px solid #ffffff33;border-radius:18px;padding:24px"><h2 style="color:#ffb4c0">خطا در اجرای صفحه بازی</h2><p>برای اینکه مشکل را دقیق برطرف کنم، این پیام را برایم بفرست:</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;color:#ffe0a6">'+String(message).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</pre><button onclick="location.reload()" style="padding:12px 20px;border:0;border-radius:10px;background:#7654f6;color:white">بارگذاری دوباره</button></div></div>';
+}
+window.addEventListener('error',e=>showFatalError((e.message||'JavaScript error')+' | '+(e.filename||'')+':'+(e.lineno||'')));
+window.addEventListener('unhandledrejection',e=>showFatalError(e.reason&&e.reason.message?e.reason.message:String(e.reason||'Promise error')));
+try{boot();frame()}catch(e){showFatalError(e&&e.stack?e.stack:String(e))}
 </script>
 </body>
 </html>
