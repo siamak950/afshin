@@ -576,7 +576,8 @@ function vHokmRoom(id){
  const a=$('#app');a.className='';
  a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><div class="row"><button id="hokmLobbyBack" class="g">⬅️ فهرست اتاق‌ها</button><span class="sp"></span><b id="hokmCodeTitle">اتاق حکم</b></div><div id="hokmRoomBody" class="c">⏳ دریافت وضعیت اتاق...</div></div></div>`;
  bindTop();$('#hokmLobbyBack').onclick=()=>vHokmLobby();
- const load=async()=>{if(!$('#hokmRoomBody'))return;try{await gameRpc('hokm_heartbeat',{p_room:id});const st=await gameRpc('hokm_get_state',{p_room:id});hokmRenderState(st,id);}catch(e){const box=$('#hokmRoomBody');if(box)box.innerHTML='<div class="mu">❌ '+esc(hokmError(e))+'</div><button id="hokmBackList" class="g">بازگشت به فهرست</button>';const b=$('#hokmBackList');if(b)b.onclick=()=>vHokmLobby();}};
+  let hokmBotBusy=false;
+  const load=async()=>{if(!$('#hokmRoomBody'))return;try{await gameRpc('hokm_heartbeat',{p_room:id});let st=await gameRpc('hokm_get_state',{p_room:id});const rr=st.room||{},pp=st.players||[];const botSeat=rr.status==='choosing_trump'?Number(rr.hakim_seat):Number(rr.turn_seat);const botTurn=pp.some(p=>Number(p.seat)===botSeat&&p.is_bot===true);if(Number(st.my_seat)===0&&botTurn&&!hokmBotBusy){hokmBotBusy=true;try{await gameRpc('hokm_bot_auto',{p_room:id});st=await gameRpc('hokm_get_state',{p_room:id});}finally{hokmBotBusy=false;}}hokmRenderState(st,id);}catch(e){const box=$('#hokmRoomBody');if(box)box.innerHTML='<div class="mu">❌ '+esc(hokmError(e))+'</div><button id="hokmBackList" class="g">بازگشت به فهرست</button>';const b=$('#hokmBackList');if(b)b.onclick=()=>vHokmLobby();}};
  load();hokmPoll=setInterval(load,2200);
 }
 function hokmRenderState(st,id){
