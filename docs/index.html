@@ -174,22 +174,34 @@ function shell(panes,bar){const ch=`<div class="c"><h3>💬 چت این بازی
  mkDr([...panes,['👥 بازیکنان','<div class="c" id="pl"></div>'],['💬 چت',ch],...(me.admin?[]:PP())]);bindTop();if(!me.admin)pInit();$('.bar').onclick=e=>{const o=e.target.dataset.o;if(o!=null)openDr(+o)};
  const send=()=>{const v=$('#cm').value.trim();if(!v||!watch)return;$('#cm').value='';watch.chat.push({n:me.n,m:v,a:me.admin})};$('#cs').onclick=send;$('#chat').onpointerdown=gv;$('#sk').onclick=e=>{const b=e.target.closest('button');if(!b||!watch)return;if(b.id=='gq')return gift();watch.chat.push({n:me.n,m:b.textContent,s:1,a:me.admin})};$('#cm').onkeydown=e=>e.key=='Enter'&&send();lk=''}
 
-function login(){me=null;let role='u';$('#app').className='';$('#app').innerHTML=`<div class="bgf">${COL.map((c,i)=>`<i style="--c:${c};left:${6+i*20}%;--s:${26+i*8}px;animation-delay:${-i*3.2}s"></i>`).join('')}</div><div class="auth"><div class="c lg"><div class="logo">🎯</div><h1>لیوان و توپ</h1><div class="mu" style="text-align:center">نسخه آزمایشی · امتیازها مجازی‌اند · بازی چندنفره هنوز به سرور متصل نیست</div>
- <div class="seg" id="sg"><button class="on" data-v="u">🎮 بازیکن</button><button data-v="a">🛡️ مدیر</button></div>
- <input id="nm" dir="ltr" placeholder="نام کاربری (بدون @)" autocapitalize="off" autocomplete="off"><input id="pw" type="password" placeholder="رمز عبور"><input id="cd" type="password" placeholder="کد مدیر اصلی" style="display:none"><div class="row"><button id="go" style="flex:1">ورود</button><button class="g" id="rg" style="flex:1">ثبت‌نام</button></div><div id="er" class="mu"></div><div class="mu" id="hn" style="text-align:center">بازیکن جدید؟ ثبت‌نام کنید و بعد وارد شوید.</div></div></div>`;
- $('#sg').onclick=e=>{const v=e.target.dataset.v;if(!v)return;role=v;[...$('#sg').children].forEach(b=>b.classList.toggle('on',b==e.target));$('#cd').style.display=v=='a'?'':'none';$('#hn').textContent=v=='a'?'مدیر اصلی: فقط بار اول با کد راه‌اندازی ثبت‌نام می‌کند. مدیر جدید: ثبت‌نام کنید تا درخواست شما برای تایید مدیر اصلی ارسال شود.':'بازیکن جدید؟ ثبت‌نام کنید و بعد وارد شوید.'};
- const go=async reg=>{const er=t=>$('#er').textContent=t;try{au();const n=$('#nm').value.trim().replace(/^@/,'').toLowerCase(),p=fa($('#pw').value.trim()),cd=fa($('#cd').value.trim()),adm=role=='a';
-  if(!(adm?/^[a-z][a-z0-9_]{2,31}$/:TG).test(n))return er(adm?'نام کاربری: ۳ تا ۳۲ حرف انگلیسی، عدد یا _':'نام کاربری تلگرام درست نیست (۵ تا ۳۲ حرف انگلیسی، عدد یا _)');if(p.length<4)return er('رمز حداقل ۴ کاراکتر باشد');
-  const h=await hs(n+':'+p),u=USERS[n];
-  if(reg){if(u)return er('این نام کاربری قبلاً ثبت شده؛ برای ورود از گزینه ورود استفاده کنید');
-   if(adm){if(!Object.values(USERS).some(x=>x.role=='owner')){if(cd!='admin123')return er('کد راه‌اندازی مدیر اصلی درست نیست');USERS[n]={n,ph:h,role:'owner',coins:0};save();return er('✅ حساب مدیر اصلی ساخته شد. حالا وارد شوید.')}
-    USERS[n]={n,ph:h,role:'sub',coins:0,st:'p'};save();return er('✅ درخواست مدیریت ثبت شد. پس از تایید مدیر اصلی می‌توانید وارد شوید.')}
-   USERS[n]={n,ph:h,role:'user',coins:100,st:'p'};save();return er('✅ ثبت‌نام بازیکن انجام شد؛ پس از تایید مدیر می‌توانید وارد شوید.')}
-  if(adm&&cd=='admin123'&&!Object.values(USERS).some(x=>x.role=='owner')){if(u&&u.ph!=h)return er('رمز اشتباه است');if(!u)USERS[n]={n,ph:h,role:'owner',coins:0};else{u.role='owner';u.coins=0}save();return go(0)}
-  if(!u)return er('این نام ثبت‌نام نشده است');if(u.ph!=h)return er('رمز اشتباه است');if(n=='siamakafshin'){u.role='owner';delete u.st;save();me=u;me.admin=true;me.sub=false;try{localStorage.setItem('plk2s',n)}catch(e){}return vAdmin()}if(adm!=(u.role!='user'))return er(adm?'این حساب مدیر نیست':'این حساب مدیر است؛ دکمه‌ی «مدیر» را بزنید');
-  if((u.role=='user'||u.role=='sub')&&u.st=='p')return er(u.role=='sub'?'درخواست مدیریت شما هنوز توسط مدیر اصلی تایید نشده است':'حساب شما هنوز توسط مدیر تایید نشده است');if((u.role=='user'||u.role=='sub')&&u.st=='no')return er('درخواست ثبت‌نام شما توسط مدیر رد شده است');
-  me=u;me.admin=u.role!='user';me.sub=u.role=='sub';try{localStorage.setItem('plk2s',n)}catch(e){}me.admin?vAdmin():vLobby()}catch(e){er('خطا: '+(e.message||e))}};
- $('#go').onclick=()=>go(0);$('#rg').onclick=()=>go(1)}
+function login(){
+ me=null;$('#app').className='';
+ const inTelegram=!!(TGAPP&&TGAPP.initData);
+ $('#app').innerHTML=`<div class="auth"><div class="c lg"><div class="logo">🎯</div><h1>لیوان و توپ</h1>
+ <div class="mu" style="text-align:center">ورود امن با حساب تلگرام · امتیازها مجازی‌اند</div>
+ <div class="mu" id="er" style="text-align:center">${inTelegram?'در حال بررسی هویت تلگرام...':'برای ورود، بازی را از دکمه داخل ربات تلگرام باز کنید.'}</div>
+ <button id="tglogin" style="width:100%" ${inTelegram?'':'disabled'}>ورود با تلگرام</button>
+ <div class="mu" style="text-align:center">نام کاربری تلگرام شناسه نمایشی شماست. شناسه عددی تلگرام پشت‌صحنه به حساب متصل می‌شود.</div>
+ </div></div>`;
+ const go=async()=>{
+  const er=$('#er'),btn=$('#tglogin');if(!TGAPP||!TGAPP.initData){er.textContent='بازی را از داخل ربات تلگرام باز کنید.';return}
+  btn.disabled=true;er.textContent='در حال ورود امن...';
+  try{
+   const response=await fetch('https://picnglvztaremrbbcxii.supabase.co/functions/v1/telegram-auth',{
+    method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb'},
+    body:JSON.stringify({initData:TGAPP.initData})
+   });
+   const data=await response.json();if(!response.ok)throw new Error(data.error||'ورود ناموفق بود');
+   const p=data.profile;if(!p)throw new Error('پروفایل دریافت نشد');
+   if(p.status==='pending'){er.textContent='حساب شما ساخته شد و منتظر تأیید مدیر اصلی است.';btn.disabled=false;return}
+   if(p.status!=='active'){er.textContent='دسترسی این حساب فعال نیست.';btn.disabled=false;return}
+   me={n:p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
+   try{localStorage.setItem('game_session',JSON.stringify(data.session))}catch(e){}
+   me.admin?vAdmin():vLobby();
+  }catch(e){er.textContent='خطا در ورود: '+(e.message||e);btn.disabled=false}
+ };
+ $('#tglogin').onclick=go;if(inTelegram)go();
+}
 function vLobby(){let size=5;const a=$('#app');a.className='';a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><h3>🎮 انتخاب بازی</h3><div class="seg" id="sz">${[1,2,5,10].map(n=>`<button data-n="${n}"${n==5?' class="on"':''}>${n==1?'تک‌نفره':n+' نفره'}</button>`).join('')}</div><div class="msg" id="mi" style="max-width:none"></div><button id="fd">✅ تایید و ورود به بازی</button><div class="msg" id="qs"></div><div class="mu" style="text-align:center">جدول برترین‌ها، ظاهر، سقف شرط و قوانین در منوی ☰</div></div></div>`;
  mkDr([['🏆 برترین‌ها','<div class="seg" id="lbt"><button class="on" data-d="1">امروز</button><button data-d="7">این هفته</button></div><div id="lbl" class="mu"></div>'],['🎨 ظاهر','<div id="sks" class="mu"></div>'],['🛡️ سقف شرط',`<div class="mu">حداکثر سکه‌ای که در یک روز شرط می‌بندید (۰ = بدون سقف).</div><div class="row"><input id="cap" type="number" min="0" placeholder="۰ = بدون سقف" value="${me.cap||''}"><button class="g" id="capb">ثبت</button></div><div class="mu" id="capm">${me.cap?'سقف فعلی: '+me.cap+' سکه در روز':''}</div>`],['ℹ️ قوانین','<div class="mu">ضریب و سکه‌ی شرط هر نوع بازی از قبل مشخص است و با تایید شما وارد بازی می‌شوید.</div><div class="mu">سه فنر قرمز پایین صفحه توپ را به بالا پرتاب می‌کنند؛ اگر توپ به میخ‌های سقف بخورد نابود می‌شود و کسی برنده نیست.</div><div class="mu">🔥 لیوان طلایی هر دور جایزه‌ی دو برابر دارد.</div><div class="mu">سکه‌ها فقط برای سرگرمی داخل بازی‌اند و ارزش نقدی ندارند؛ قابل برداشت یا تبدیل به پول نیستند.</div>'],...PP(),['🔗 دعوت',IH()]]);bindTop();lbInit();pInit();iInit();
  const sh=()=>{const m=modeOf(size);$('#mi').innerHTML=(size==1?'تک‌نفره · ۵ لیوان':size+' نفره · ۱۰ لیوان')+'<br>شرط: <b class="coin">'+m.bet+'</b> سکه · ضریب: <b class="coin">×'+m.mult+'</b> · جایزه: <b class="coin">'+Math.round(m.bet*m.mult)+'</b> سکه<br>فنرهای قوی: ۳'};sh();if(PEND){size=PEND.n;[...$('#sz').children].forEach(b=>b.classList.toggle('on',+b.dataset.n==size));sh();$('#qs').textContent='🔗 دعوت به مسابقه‌ی '+size+' نفره (اتاق '+PEND.room+') — «تایید و ورود» را بزنید'}
@@ -225,8 +237,7 @@ function reqUi(){dmUi();put($('#ul'),Object.values(USERS).filter(u=>u.role=='use
  put($('#rq'),REQ.filter(r=>r.st=='p').map(r=>`<div class="row"><span>${esc(r.n)}: <b class="coin">${r.a}</b> سکه · ${r.p.toLocaleString('fa-IR')} تومان<br><span class="mu">کارت ...${esc(r.l4)} · پیگیری ${esc(r.tr)}</span></span><button data-a="ok" data-id="${r.id}">تأیید</button><button class="r" data-a="no" data-id="${r.id}">رد</button></div>`).join('')||'<div class="mu">درخواستی نیست</div>');
  const ol=$('#rl');if(ol)put(ol,REQ.filter(r=>r.n==me.n).slice(-5).map(r=>r.a+' سکه: '+ST[r.st]).join('<br>'));
  const cn=$('#cn');if(cn)cn.textContent=me.coins;const kb=$('#skb');if(kb)kb.textContent=me.sk>1?'🔥'+me.sk:''}
-function boot(){let n=null;try{n=localStorage.getItem('plk2s')}catch(e){}const u=n&&USERS[n];
- if(u&&!((u.role=='user'||u.role=='sub')&&(u.st=='p'||u.st=='no'))){me=u;me.admin=u.role!='user';me.sub=u.role=='sub';me.admin?vAdmin():vLobby()}else login()}
+function boot(){login()}
 function doBack(){if(!me)return;const d=$('#dw');if(d&&d.classList.contains('open'))return closeDr();if(!me.admin&&watch){leave();vLobby()}}
 function back(){history.state&&history.state.d?history.back():doBack()}
 
