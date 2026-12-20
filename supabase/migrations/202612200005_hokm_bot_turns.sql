@@ -231,10 +231,16 @@ begin
  if not found then raise exception 'room_not_found'; end if;
  if not exists(select 1 from public.hokm_players where room_id=p_room and user_id=auth.uid()) then raise exception 'not_room_member'; end if;
  if r.status='choosing_trump' then
+  if not exists(select 1 from public.hokm_bot_seats where room_id=p_room and seat=r.hakim_seat) then
+   return jsonb_build_object('action','waiting_for_human_trump');
+  end if;
   perform public.hokm_bot_choose_trump(p_room);
   return jsonb_build_object('action','trump_chosen');
  end if;
  if r.status='playing' then
+  if not exists(select 1 from public.hokm_bot_seats where room_id=p_room and seat=r.turn_seat) then
+   return jsonb_build_object('action','waiting_for_human_turn');
+  end if;
   return public.hokm_bot_play(p_room);
  end if;
  return jsonb_build_object('status',r.status);
