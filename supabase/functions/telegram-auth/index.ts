@@ -102,6 +102,11 @@ Deno.serve(async req => {
       if(!supplied||supplied!==expected) return json({error:"invalid_login_username"},401);
       authId=profile.id;
     }
+    if(profile && profile.status==="suspended" && profile.suspended_until && new Date(profile.suspended_until).getTime()<=Date.now()) {
+      const restored=await admin.from("game_profiles").update({status:"active",suspended_until:null,updated_at:new Date().toISOString()}).eq("id",profile.id).select("id,username,admin_login_username,role,status,coins,telegram_user_id,suspended_until").single();
+      if(restored.error) throw new Error("expired_suspension_restore_failed");
+      profile=restored.data;
+    }
     if(ownerTelegramId && String(tg.id)===ownerTelegramId) {
       const own=await admin.from("game_profiles").update({role:"owner",status:"active"}).eq("id",authId);
       if(own.error) throw new Error("owner_bootstrap_failed:"+own.error.message);
