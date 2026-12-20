@@ -525,9 +525,10 @@ async function nextMultiRound(){
 function vLobby(){
  const serverBet=10;
  const a=$('#app');a.className='';
- a.innerHTML=`<div class="top">${topBar()}</div><div id="ticker" class="ticker" style="margin:8px auto;max-width:620px"><span class="ticker-label">📢 اطلاعیه</span><div class="ticker-track"><span id="tickerText" class="ticker-text"></span></div></div><div class="auth"><div class="c lg"><h3>🎮 انتخاب حالت بازی</h3><div class="msg" id="mi" style="max-width:none">شرط هر بازیکن: <b class="coin">۱۰</b> سکه · ضریب جایزه: طبق تنظیم مدیر · نتیجه و موجودی فقط در سرور محاسبه می‌شوند.</div><h3>👥 ساخت اتاق چندنفره</h3><div class="seg" id="multiSizes"><button class="on" data-cap="2">۲ نفره</button><button data-cap="5">۵ نفره</button><button data-cap="10">۱۰ نفره</button></div><button id="createMultiRoom" style="width:100%">➕ ساخت اتاق و دریافت کد دعوت</button><div class="row"><input id="joinCode" maxlength="12" dir="ltr" placeholder="کد دعوت اتاق"><button id="joinMultiRoom">ورود به اتاق</button></div><div class="mu" id="multiMsg"></div><hr><h3>🎯 بازی تک‌نفره</h3><div class="mu">۵ لیوان · شرط ۱۰ سکه · نتیجه از سرور دریافت می‌شود.</div><button id="fd" class="g" style="width:100%">ورود به بازی تک‌نفره</button><div class="msg" id="qs"></div></div></div>`;
+ a.innerHTML=`<div class="top">${topBar()}</div><div id="ticker" class="ticker" style="margin:8px auto;max-width:620px"><span class="ticker-label">📢 اطلاعیه</span><div class="ticker-track"><span id="tickerText" class="ticker-text"></span></div></div><div class="auth"><div class="c lg"><h3>🎮 انتخاب حالت بازی</h3><div class="row"><button id="openHokm" class="g" style="flex:1">🃏 بازی حکم چهار نفره</button></div><div class="msg" id="mi" style="max-width:none">شرط هر بازیکن: <b class="coin">۱۰</b> سکه · ضریب جایزه: طبق تنظیم مدیر · نتیجه و موجودی فقط در سرور محاسبه می‌شوند.</div><h3>👥 ساخت اتاق چندنفره</h3><div class="seg" id="multiSizes"><button class="on" data-cap="2">۲ نفره</button><button data-cap="5">۵ نفره</button><button data-cap="10">۱۰ نفره</button></div><button id="createMultiRoom" style="width:100%">➕ ساخت اتاق و دریافت کد دعوت</button><div class="row"><input id="joinCode" maxlength="12" dir="ltr" placeholder="کد دعوت اتاق"><button id="joinMultiRoom">ورود به اتاق</button></div><div class="mu" id="multiMsg"></div><hr><h3>🎯 بازی تک‌نفره</h3><div class="mu">۵ لیوان · شرط ۱۰ سکه · نتیجه از سرور دریافت می‌شود.</div><button id="fd" class="g" style="width:100%">ورود به بازی تک‌نفره</button><div class="msg" id="qs"></div></div></div>`;
  mkDr([['🏆 برترین‌ها','<div class="seg" id="lbt"><button class="on" data-d="1">امروز</button><button data-d="7">این هفته</button></div><div id="lbl" class="mu"></div>'],['🎨 ظاهر','<div id="sks" class="mu"></div>'],['ℹ️ قوانین','<div class="mu">در حالت چندنفره، هر بازیکن ۱۰ سکه شرط می‌بندد. نتیجه و پرداخت جایزه به‌صورت امن در سرور ثبت می‌شود. سکه‌ها مجازی‌اند و ارزش نقدی ندارند.</div>'],...PP()]);
  bindTop();
+ $('#openHokm').onclick=()=>vHokmLobby();
  let cap=2;const sizes=$('#multiSizes');sizes.onclick=e=>{const b=e.target.closest('[data-cap]');if(!b)return;cap=Number(b.dataset.cap);sizes.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));};
  $('#createMultiRoom').onclick=()=>createMultiRoom(cap);
  $('#joinMultiRoom').onclick=()=>joinMultiRoom($('#joinCode').value);
@@ -537,6 +538,22 @@ function vLobby(){
  try{pInit()}catch(e){console.error('player panel init:',e)}
  refreshAnnouncement();if(window.announcementTimer)clearInterval(window.announcementTimer);window.announcementTimer=setInterval(refreshAnnouncement,15000);
  const invite=new URLSearchParams(location.search).get('room');if(invite){$('#joinCode').value=invite;setTimeout(()=>joinMultiRoom(invite),300)}
+}
+function vHokmLobby(){
+ const a=$('#app');a.className='';
+ a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg">
+ <div class="row"><button id="hokmBack" class="g">⬅️ بازگشت به لیوان و توپ</button></div>
+ <h2>🃏 بازی حکم چهار نفره</h2>
+ <div class="mu">بازی سنتی حکم، چهار بازیکن در دو تیم دونفره. سازنده اتاق مدیر اتاق است.</div>
+ <div class="c"><h3>قوانین اتاق</h3><div class="seg" id="hokmRounds">
+ <button class="on" data-rounds="3">۳ دست</button><button data-rounds="5">۵ دست</button><button data-rounds="7">۷ دست</button></div>
+ <label>ورودی هر بازیکن (سکه)</label><input id="hokmBet" type="number" min="1" max="100000" value="100">
+ <div class="mu">هر چهار نفر ورودی می‌پردازند. مجموع ورودی به دو بازیکن تیم برنده، مساوی تقسیم می‌شود.</div>
+ <div class="mu" style="margin-top:12px">⏳ بخش اتاق‌سازی، انتخاب اتاق‌های منتظر، پخش کارت و ادامه بازی پس از اتصال مجدد در مرحله بعد به سرور متصل می‌شود.</div>
+ </div></div></div>`;
+ bindTop();
+ $('#hokmBack').onclick=()=>vLobby();
+ let rounds=3;$('#hokmRounds').onclick=e=>{const b=e.target.closest('[data-rounds]');if(!b)return;rounds=Number(b.dataset.rounds);$('#hokmRounds').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));};
 }
 function vMultiRoom(){
  const g=watch;
