@@ -60,7 +60,7 @@ Deno.serve(async req => {
     const tg=await validateInitData(String(body.initData||""),botToken);
     const admin=createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
     const email="tg_"+tg.id+"@telegram.invalid";
-    const lookup=await admin.from("game_profiles").select("id,username,admin_login_username,role,status,coins,telegram_user_id").eq("telegram_user_id",tg.id).maybeSingle();
+    const lookup=await admin.from("game_profiles").select("id,username,admin_login_username,role,status,coins,telegram_user_id,suspended_until").eq("telegram_user_id",tg.id).maybeSingle();
     if(lookup.error) throw new Error("profile_lookup_failed:"+lookup.error.message);
     let profile:any=lookup.data;
     let authId:string;
@@ -87,7 +87,7 @@ Deno.serve(async req => {
         });
         if(created.error) throw new Error("account_create_failed:"+created.error.message);
         authId=created.data.user.id;
-        const wait=await admin.from("game_profiles").select("id,username,admin_login_username,role,status,coins,telegram_user_id").eq("id",authId).single();
+        const wait=await admin.from("game_profiles").select("id,username,admin_login_username,role,status,coins,telegram_user_id,suspended_until").eq("id",authId).single();
         if(wait.error) throw new Error("profile_bootstrap_failed:"+wait.error.message);
         profile=wait.data;
       } else {
@@ -118,7 +118,7 @@ Deno.serve(async req => {
       if(action==="register") throw new Error("session_issue_failed:"+(signed.error?.message||"no_session"));
       return json({error:"invalid_password"},401);
     }
-    const fresh=await admin.from("game_profiles").select("id,username,admin_login_username,role,status,coins,telegram_user_id").eq("id",authId).single();
+    const fresh=await admin.from("game_profiles").select("id,username,admin_login_username,role,status,coins,telegram_user_id,suspended_until").eq("id",authId).single();
     if(fresh.error) throw new Error("profile_read_failed:"+fresh.error.message);
     profile=fresh.data;
     return json({
