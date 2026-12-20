@@ -468,9 +468,9 @@ async function roomRefresh(){
   const snap=await gameRpc('game_room_snapshot',{p_room:activeRoomId});
   roomState=snap;const room=snap.room,oldRound=watch.currentRoundId;
   watch.k=10;watch.size=Number(room.capacity);watch.bt=Number(room.bet);watch.m=Number(room.multiplier);
-  watch.pl=(snap.players||[]).map(p=>({n:p.username,h:p.user_id===me.authId,authId:p.user_id,role:p.role,rdy:!!p.ready,cup:p.cup==null?null:Number(p.cup),gain:0}));
+  const localChoice=(watch.pl.find(p=>p.authId===me.authId)||{}).cup;watch.pl=(snap.players||[]).map(p=>({n:p.username,h:p.user_id===me.authId,authId:p.user_id,role:p.role,rdy:!!p.ready,cup:p.cup==null?(p.user_id===me.authId&&!p.ready?localChoice:null):Number(p.cup),gain:0}));
   const r=snap.round;
-  if(room.status==='waiting'&&oldRound&&watch.ph==='res'){
+  if(room.status==='waiting'&&oldRound&&(watch.ph==='res'||watch.ph==='drop')){
    watch.currentRoundId=null;watch.serverCup=null;watch.serverWinners=[];watch.serverPrize=0;watch.ph='bet';watch.dead=false;watch.land=null;watch.win=[];
   }
   if(r&&r.status==='settled'&&r.id!==watch.currentRoundId){
@@ -544,7 +544,7 @@ function vMultiRoom(){
  $('#jn').onclick=submitMultiChoice;$('#startRoom').onclick=startMultiRound;$('#nextRoom').onclick=nextMultiRound;
  const inviteUrl=()=>location.origin+location.pathname+'?room='+encodeURIComponent(activeRoomCode);
  $('#copyRoom').onclick=async()=>{try{await navigator.clipboard.writeText(inviteUrl());$('#roomStatus').textContent='✅ لینک دعوت کپی شد.'}catch(e){$('#roomStatus').textContent='کد دعوت: '+activeRoomCode}};
- $('#shareRoom').onclick=()=>{const url=inviteUrl();if(navigator.share)navigator.share({title:'دعوت به بازی لیوان و توپ',text:'برای ورود به اتاق '+activeRoomCode از این لینک استفاده کن.',url}).catch(()=>{});else $('#copyRoom').click()};
+ $('#shareRoom').onclick=()=>{const url=inviteUrl();if(navigator.share)navigator.share({title:'دعوت به بازی لیوان و توپ',text:'برای ورود به اتاق '+activeRoomCode+' از این لینک استفاده کن.',url}).catch(()=>{});else $('#copyRoom').click()};
  $('#cv').onpointerdown=e=>{if(!watch||watch.ph!=='bet')return;const p=watch.pl.find(x=>x.h&&x.authId===me.authId);if(!p||p.rdy)return;const r=e.target.getBoundingClientRect();p.cup=Math.min(9,Math.max(0,Math.floor((e.clientX-r.left)/r.width*10)));document.querySelectorAll('#cg button').forEach((x,i)=>x.classList.toggle('on',i===p.cup));const st=$('#roomStatus');if(st)st.textContent='انتخاب شد: لیوان '+(p.cup+1)};
 }
 function vGame(){
