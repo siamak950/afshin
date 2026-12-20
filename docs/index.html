@@ -102,6 +102,36 @@ function adm2(){$('#ab').onclick=async()=>{const n=$('#an').value.trim().replace
 
 let me=null,authSession=null,watch=null,hl=null,Q=null,mute=0,A=null,GID=0,games=[];
 
+const SB_BASE='https://picnglvztaremrbbcxii.supabase.co',SB_KEY='sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb';
+async function gameRpc(name,args={}){
+ if(!authSession||!authSession.access_token)throw new Error('نشست کاربری معتبر نیست؛ دوباره وارد شوید.');
+ const r=await fetch(SB_BASE+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+authSession.access_token,'Content-Type':'application/json'},body:JSON.stringify(args)});
+ const data=await r.json().catch(()=>null);
+ if(!r.ok)throw new Error(data?.message||data?.error||('خطای سرور '+r.status));
+ return data;
+}
+async function loadPiggybanks(){
+ const box=$('#bxs');if(!box)return;
+ box.textContent='⏳ دریافت اطلاعات از سرور...';
+ try{
+  const data=await gameRpc('game_piggybank_admin_snapshot');
+  const bal=data.balances||{},rows=data.transactions||[];
+  box.innerHTML=`<div class="c"><h3>🎁 قلک اهدا</h3><div class="coin" style="font-size:24px">${Number(bal.donation||0).toLocaleString('fa-IR')} سکه</div><div class="row"><input id="bankDonationAmount" type="number" min="1" placeholder="مقدار سکه"><button data-bank="donation" data-action="credit">افزودن</button><button class="r" data-bank="donation" data-action="debit">برداشت</button><button class="r" data-bank="donation" data-action="empty">خالی‌کردن</button></div></div>
+  <div class="c"><h3>📥 قلک باخت‌ها</h3><div class="coin" style="font-size:24px">${Number(bal.loss||0).toLocaleString('fa-IR')} سکه</div><div class="row"><input id="bankLossAmount" type="number" min="1" placeholder="مقدار سکه"><button data-bank="loss" data-action="credit">افزودن</button><button class="r" data-bank="loss" data-action="debit">برداشت</button><button class="r" data-bank="loss" data-action="empty">خالی‌کردن</button></div></div>
+  <h3>📜 آخرین تراکنش‌ها</h3>`+
+  (rows.map(x=>`<div class="pr"><b>${x.bank_type==='donation'?'🎁 اهدا':'📥 باخت'}</b> · ${Number(x.delta)>0?'+':''}${Number(x.delta).toLocaleString('fa-IR')} · ${esc(x.player||x.actor||'مدیر')} <span class="mu">${esc(x.reason||'')}</span></div>`).join('')||'<div class="mu">تراکنشی ثبت نشده است.</div>');
+ }catch(e){box.textContent='❌ '+(e.message||e)}
+}
+async function managePiggybank(bank,action){
+ const input=bank==='donation'?$('#bankDonationAmount'):$('#bankLossAmount');
+ const amount=action==='empty'?null:Math.floor(Number(input?.value)||0);
+ if(action!=='empty'&&amount<1){alert('مقدار سکه را درست وارد کن.');return}
+ if(!confirm(action==='empty'?'کل موجودی این قلک خالی شود؟':action==='debit'?'سکه از این قلک برداشت شود؟':'سکه به این قلک اضافه شود؟'))return;
+ try{await gameRpc('game_piggybank_manage',{p_bank:bank,p_action:action,p_amount:amount});await loadPiggybanks();}
+ catch(e){alert('عملیات انجام نشد: '+(e.message||e))}
+}
+
+
 /* ---------- صدا ---------- */
 function au(){if(!A){try{A=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}A&&A.state=='suspended'&&A.resume();return A}
 function tn(f,t,d,v,f2){const a=au();if(!a||mute)return;const o=a.createOscillator(),g=a.createGain(),n=a.currentTime;o.type=t;o.frequency.setValueAtTime(f,n);f2&&o.frequency.exponentialRampToValueAtTime(f2,n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g);g.connect(a.destination);o.start(n);o.stop(n+d)}
@@ -123,14 +153,14 @@ function fl(t,ok){const w=$('#cw');if(!w)return;const d=document.createElement('
 const PP=()=>[['✉️ مدیر','<div id="dml" class="dmb"></div><div class="row"><input id="dmi" maxlength="300" placeholder="پیام به مدیر..."><button id="dms">ارسال</button></div><h3>🪙 درخواست سکه از مدیر</h3><div class="row"><input id="cra" type="number" min="10" max="5000" value="100"><button class="g" id="crb">درخواست</button></div><div class="mu" id="crm"></div>'],['🐷 قلک','<h3>🐷 قلک هدیه</h3><div class="mu">هر مقدار سکه که بخواهید می‌توانید به قلک هدیه بدهید؛ این سکه‌ها به مدیر می‌رسد.</div><div class="row"><input id="pga" type="number" min="1" value="10"><button id="pgb">هدیه به قلک</button></div><div class="mu" id="pgm"></div>']];
 const IH=()=>'<div class="mu">نوع مسابقه را انتخاب کنید و لینک دعوت را برای دوستان بفرستید.</div><div class="seg" id="isz"><button data-n="2">۲ نفره</button><button class="on" data-n="5">۵ نفره</button><button data-n="10">۱۰ نفره</button></div><button id="ibt" style="width:100%;margin-top:6px">ساخت لینک دعوت</button><input id="ilk" dir="ltr" readonly placeholder="لینک اینجا ساخته می‌شود" style="width:100%;margin-top:6px"><div class="row"><button class="g" id="icp">کپی</button><button class="g" id="ish">ارسال</button></div><div class="mu" id="im"></div>';
 const DTH='<div id="dtl"></div><div id="dtc" style="display:none"><div class="row"><button class="g" id="dtb">⬅️</button><b id="dth"></b></div><div id="dml" class="dmb"></div><div class="row"><input id="dmi" maxlength="300" placeholder="پاسخ..."><button id="dms">ارسال</button></div></div>';
-const BXH='<div id="bxs"></div><button class="r" id="bxr" style="margin-top:8px">صفر کردن صندوق‌ها</button><div class="mu">این صندوق‌ها فقط برای مدیر اصلی نمایش داده می‌شود.</div>';
+const BXH='<div class="mu">موجودی و گردش هر دو قلک مستقیماً از پایگاه داده خوانده می‌شود. فقط مدیران مجاز به مدیریت هستند.</div><div class="row"><button id="reloadBanks" class="g">🔄 تازه‌سازی اطلاعات</button></div><div id="bxs"></div>';
 function pInit(){const sd=()=>{const v=$('#dmi').value.trim();if(!v)return;$('#dmi').value='';dmPut(me.n,'u',v)};$('#dms').onclick=sd;$('#dmi').onkeydown=e=>e.key=='Enter'&&sd();
  $('#crb').onclick=()=>{const m=t=>$('#crm').textContent=t,a=Math.min(5000,Math.max(10,Math.floor(+$('#cra').value)||0));if(CR.some(r=>r.n==me.n&&r.st=='p'))return m('درخواست قبلی شما هنوز بررسی نشده');CR.push({id:Date.now(),n:me.n,a,st:'p'});dmPut(me.n,'u','🪙 درخواست '+a+' سکه');m('✅ درخواست برای مدیر ارسال شد')};
- $('#pgb').onclick=()=>{const m=t=>$('#pgm').textContent=t,a=Math.floor(+$('#pga').value)||0;if(a<1)return m('مقدار درست نیست');if(me.coins<a)return m('سکه کافی ندارید');me.coins-=a;const b=BX();b.gift+=a;b.gl.push({t:Date.now(),n:me.n,a});if(b.gl.length>100)b.gl.shift();save();m('🙏 ممنون! '+a+' سکه به قلک هدیه رفت')}}
+ $('#pgb').onclick=async()=>{const m=t=>$('#pgm').textContent=t,a=Math.floor(+$('#pga').value)||0;if(a<1)return m('مقدار درست نیست');if(a>me.coins)return m('سکه کافی ندارید');const b=$('#pgb');b.disabled=true;m('⏳ در حال ثبت امن در سرور...');try{const out=await gameRpc('game_piggybank_donate',{p_amount:a});const row=Array.isArray(out)?out[0]:out;me.coins=Number(row.player_balance);const c=$('#cn');if(c)c.textContent=me.coins.toLocaleString('fa-IR');m('🙏 '+a.toLocaleString('fa-IR')+' سکه با موفقیت به قلک اهدا شد. موجودی شما: '+me.coins.toLocaleString('fa-IR'));$('#pga').value='10';}catch(e){m('❌ '+(e.message||e))}finally{b.disabled=false}}}
 function aInit(){const sd=()=>{const v=$('#dmi').value.trim();if(!v||!AD)return;$('#dmi').value='';dmPut(AD,'a',v)};$('#dms').onclick=sd;$('#dmi').onkeydown=e=>e.key=='Enter'&&sd();
  $('#dtl').onclick=e=>{const n=e.target.dataset.dm;if(n)AD=n};$('#dtb').onclick=()=>{AD=null};
  $('#cr').onpointerdown=e=>{const a=e.target.dataset.ca,r=CR.find(x=>x.id==e.target.dataset.ci);if(!a||!r||r.st!='p')return;r.st=a;if(a=='ok'&&USERS[r.n])USERS[r.n].coins+=r.a;dmPut(r.n,'a',a=='ok'?'✅ درخواست '+r.a+' سکه‌ی شما تایید شد':'❌ درخواست سکه‌ی شما رد شد');save()};
- $('#bxr').onclick=()=>{if(confirm('صندوق‌ها صفر شود؟')){SET.box=null;save()}}}
+ $('#reloadBanks').onclick=loadPiggybanks;$('#bxs').addEventListener('click',e=>{const b=e.target.closest('[data-bank][data-action]');if(b)managePiggybank(b.dataset.bank,b.dataset.action)});loadPiggybanks();}
 function iInit(){let sz=5;const b=$('#isz');b.onclick=e=>{const n=+e.target.dataset.n;if(!n)return;sz=n;[...b.children].forEach(x=>x.classList.toggle('on',x==e.target))};
  $('#ibt').onclick=()=>{const c=Array.from({length:6},()=>'abcdefghjkmnpqrstuvwxyz23456789'[ri(31)]).join('');$('#ilk').value=location.href.split(/[?#]/)[0]+'?room='+c+'&n='+sz};
  $('#icp').onclick=async()=>{const v=$('#ilk').value;if(!v)return;try{await navigator.clipboard.writeText(v)}catch(e){$('#ilk').select();document.execCommand('copy')}$('#im').textContent='✅ کپی شد'};
