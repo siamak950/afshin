@@ -103,9 +103,10 @@ begin
    for update;
   if not found then raise exception 'profile_not_found'; end if;
 
-  select multiplier into multiplier_value
-    from public.game_global_settings
-   where id=1
+  -- Qualify the column: RETURNS TABLE also declares an output named multiplier.
+  select gs.multiplier into multiplier_value
+    from public.game_global_settings as gs
+   where gs.id=1
    for share;
   multiplier_value:=coalesce(multiplier_value,4);
   prize_value:=floor(10*multiplier_value)::bigint;
