@@ -1,6 +1,6 @@
-Last proxy refresh: 2026-12-20 14:40 UTC
-MTProto entries: 1487
-SOCKS5 entries: 7537
+Last proxy refresh: 2026-12-20 20:11 UTC
+MTProto entries: 1511
+SOCKS5 entries: 7514
 MTProto sources: 6
 SOCKS5 sources: 2
 Sources failed: 1
