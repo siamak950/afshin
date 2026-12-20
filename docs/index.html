@@ -277,16 +277,82 @@ function draw(g){
 /* ---------- رابط ---------- */
 const topBar=()=>`<b>${esc(me.n)}</b>${me.admin?'<span class="coin">'+(me.sub?'🛡️ مدیر محدود':'👑 مدیر')+'</span>':'<span class="coin">🪙 <span id="cn">'+me.coins+'</span></span><span class="coin" id="skb"></span>'}<span class="sp"></span>${!me.admin&&watch?'<button class="g" id="bk">⬅️</button>':''}<button class="g" id="mn">☰</button><button class="g" id="mu">🔊</button><button class="g" id="ex">خروج</button>`;
 function bindTop(){if($('#bk'))$('#bk').onclick=back;if($('#mn'))$('#mn').onclick=()=>openDr();$('#mu').onclick=()=>{mute=!mute;$('#mu').textContent=mute?'🔇':'🔊'};$('#ex').onclick=()=>{clearInterval(Q&&Q.i);Q=null;try{localStorage.removeItem('plk2s');localStorage.removeItem('game_session')}catch(e){}authSession=null;leave();login()}}
-function leave(){if(watch&&me&&!me.admin){const p=watch.pl.find(p=>p.h&&p.n==me.n);if(p)p.h=false}watch=null;hl=null}
+function leave(){if(chatPollTimer){clearInterval(chatPollTimer);chatPollTimer=null}if(watch&&me&&!me.admin){const p=watch.pl.find(p=>p.h&&p.n==me.n);if(p)p.h=false}watch=null;hl=null}
 function mkDr(p){const d=document.createElement('div');d.className='dw';d.id='dw';d.innerHTML=`<div class="scr" id="scr"></div><div class="dr"><div class="dh"><div class="tb">${p.map((x,i)=>`<button class="g" data-t="${i}">${x[0]}</button>`).join('')}</div><button class="g" id="dx">✕</button></div><div class="dbd">${p.map((x,i)=>`<div class="tp" id="tp${i}">${x[1]}</div>`).join('')}</div></div>`;$('#app').appendChild(d);d.onclick=e=>{const t=e.target.dataset.t;if(t!=null)tab(+t);else if(e.target.id=='scr'||e.target.id=='dx')back()};tab(0)}
 function tab(i){document.querySelectorAll('.tp').forEach((x,j)=>x.classList.toggle('on',j==i));document.querySelectorAll('.tb button').forEach((x,j)=>x.classList.toggle('on',j==i))}
 function openDr(i){const d=$('#dw');if(!d)return;if(i!=null)tab(i);if(!d.classList.contains('open')){d.classList.add('open');try{history.pushState({d:1},'')}catch(e){}}}
 function closeDr(){const d=$('#dw');d&&d.classList.remove('open')}
 function fit(){const w=$('#cw'),c=$('#cv');if(!w||!c)return;const k=Math.min(w.clientWidth/360,w.clientHeight/440);if(k>0){const a=Math.floor(360*k)+'px';if(c.style.width!=a){c.style.width=a;c.style.height=Math.floor(440*k)+'px'}}}
-function shell(panes,bar){const ch=`<div class="c"><h3>💬 چت این بازی</h3><div id="chat"></div><div class="row"><input id="cm" maxlength="120" placeholder="پیام..."><button id="cs">ارسال</button></div><div class="row" id="sk">${STK.map(s=>`<button class="g sk">${s}</button>`).join('')}${me.admin?'':'<input id="ga" type="number" value="100" min="10" max="500" style="width:70px"><button class="g" id="gq">🎁 درخواست سکه</button>'}</div></div>`;
+
+const CHAT_GAME_KEY='cup_ball';
+let chatPollTimer=null,chatLastRender='';
+function chatBadge(role){return role==='owner'?'👑 مدیر اصلی':role==='manager'?'🛡️ مدیر':'بازیکن'}
+function renderGameChat(data){
+ const box=$('#chat');if(!box)return;
+ const messages=Array.isArray(data?.messages)?data.messages:[];
+ const requests=Array.isArray(data?.requests)?data.requests:[];
+ const signature=JSON.stringify([messages,requests]);
+ if(signature===chatLastRender)return;chatLastRender=signature;
+ const rows=messages.map(m=>{
+  const admin=m.role==='owner'||m.role==='manager',own=m.username===me.n;
+  return '<div class="m'+(admin?' ad':'')+'" style="text-align:right">'+
+   '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>'+esc(m.username||'بازیکن')+'</b>'+
+   '<span class="mu">'+chatBadge(m.role)+'</span><span class="sp"></span>'+
+   '<small class="mu">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</small></div>'+
+   '<div style="overflow-wrap:anywhere;margin-top:3px">'+esc(m.body)+'</div>'+
+   (m.message_type!=='system'&&!own?'<div class="row" style="margin:5px 0 0"><button type="button" class="g" data-chat-action="request" data-user="'+esc(m.username)+'">🪙 درخواست سکه</button><button type="button" class="g" data-chat-action="send" data-user="'+esc(m.username)+'">🎁 ارسال سکه</button></div>':'')+
+   (me.admin?'<div class="row" style="margin:4px 0 0"><button type="button" class="r" data-chat-action="delete" data-message="'+m.id+'">حذف پیام</button></div>':'')+
+  '</div>';
+ }).join('');
+ const reqs=requests.map(r=>'<div class="m gf"><b>🪙 درخواست سکه</b><div>@'+esc(r.requester)+' از شما '+Number(r.amount).toLocaleString('fa-IR')+' سکه درخواست کرده است.</div><div class="row"><button type="button" data-chat-action="accept" data-request="'+r.id+'">✅ قبول و انتقال</button><button type="button" class="r" data-chat-action="reject" data-request="'+r.id+'">رد درخواست</button></div></div>').join('');
+ box.innerHTML=(reqs||'')+(rows||'<div class="mu">هنوز پیامی در این اتاق نیست. اولین پیام را بفرستید!</div>')+'<div id="chatStatus" class="mu" aria-live="polite"></div>';
+ box.scrollTop=box.scrollHeight;
+}
+async function refreshGameChat(){
+ if(!authSession||!watch||!$('#chat'))return;
+ try{const data=await gameRpc('game_chat_snapshot',{p_game_key:CHAT_GAME_KEY});renderGameChat(data)}
+ catch(e){const st=$('#chatStatus');if(st)st.textContent='خطا در دریافت چت: '+(e.message||e)}
+}
+function startGameChat(){
+ if(chatPollTimer)clearInterval(chatPollTimer);
+ chatLastRender='';refreshGameChat();
+ chatPollTimer=setInterval(refreshGameChat,3500);
+}
+async function chatSend(body){
+ const clean=String(body||'').trim();if(!clean)return;
+ const input=$('#cm'),status=$('#chatStatus');if(input)input.value='';
+ try{await gameRpc('game_chat_send_message',{p_game_key:CHAT_GAME_KEY,p_body:clean});await refreshGameChat()}
+ catch(e){if(status)status.textContent='پیام ارسال نشد: '+(e.message||e);else alert(e.message||e)}
+}
+async function chatAction(action,button){
+ const username=button.dataset.user,requestId=button.dataset.request;
+ try{
+  if(action==='request'||action==='send'){
+   const raw=prompt(action==='request'?'چند سکه درخواست می‌کنی؟':'چند سکه برای '+username+' بفرستم؟','50');
+   if(raw===null)return;const amount=Math.floor(Number(fa(String(raw))));
+   if(!Number.isSafeInteger(amount)||amount<1||amount>100000)return alert('مقدار باید بین ۱ تا ۱۰۰٬۰۰۰ سکه باشد.');
+   if(action==='request')await gameRpc('game_chat_request_coin',{p_game_key:CHAT_GAME_KEY,p_to_username:username,p_amount:amount});
+   else{if(!confirm('انتقال '+amount+' سکه به @'+username+' انجام شود؟'))return;await gameRpc('game_chat_transfer_coin',{p_game_key:CHAT_GAME_KEY,p_to_username:username,p_amount:amount});}
+  }else if(action==='accept'||action==='reject'){
+   await gameRpc('game_chat_respond_coin_request',{p_request:requestId,p_accept:action==='accept'});
+  }else if(action==='delete'){
+   if(!confirm('این پیام برای همه حذف شود؟'))return;
+   await gameRpc('game_chat_delete_message',{p_message:Number(button.dataset.message)});
+  }
+  const p=await fetch(SB_BASE+'/rest/v1/game_profiles?select=coins&id=eq.'+encodeURIComponent(me.authId),{headers:{apikey:SB_KEY,Authorization:'Bearer '+authSession.access_token}});
+  if(p.ok){const a=await p.json();if(a[0])me.coins=Number(a[0].coins)||0;const cn=$('#cn');if(cn)cn.textContent=me.coins}
+  chatLastRender='';await refreshGameChat();
+ }catch(e){alert('عملیات انجام نشد: '+(e.message||e))}
+}
+
+function shell(panes,bar){const ch=`<div class="c"><h3>💬 چت اختصاصی لیوان و توپ</h3><div class="mu">پیام‌ها برای همه بازیکنان این بازی نمایش داده می‌شود. نشان 👑 مخصوص مدیر اصلی است.</div><div id="chat" aria-live="polite"></div><div class="row"><input id="cm" maxlength="500" placeholder="پیامت را بنویس..." autocomplete="off"><button id="cs">ارسال</button></div><div class="row" id="sk">${STK.map(s=>`<button type="button" class="g sk">${s}</button>`).join('')}</div></div>`;
  const a=$('#app');a.className='';a.innerHTML=`<div class="top">${topBar()}</div><div class="stage"><div id="ticker" class="ticker"><span class="ticker-label">📢 اطلاعیه</span><div class="ticker-track"><span id="tickerText" class="ticker-text"></span></div></div><div id="cw"><canvas id="cv" width="720" height="880"></canvas></div><div class="msg" id="st"></div><div class="mu" id="jm"></div><div class="bar">${bar}</div></div>`;
  mkDr([...panes,['👥 بازیکنان','<div class="c" id="pl"></div>'],['💬 چت',ch],...(me.admin?[]:PP())]);bindTop();refreshAnnouncement();if(window.announcementTimer)clearInterval(window.announcementTimer);window.announcementTimer=setInterval(refreshAnnouncement,15000);if(!me.admin)pInit();$('.bar').onclick=e=>{const o=e.target.dataset.o;if(o!=null)openDr(+o)};
- const send=()=>{const v=$('#cm').value.trim();if(!v||!watch)return;$('#cm').value='';watch.chat.push({n:me.n,m:v,a:me.admin})};$('#cs').onclick=send;$('#chat').onpointerdown=gv;$('#sk').onclick=e=>{const b=e.target.closest('button');if(!b||!watch)return;if(b.id=='gq')return gift();watch.chat.push({n:me.n,m:b.textContent,s:1,a:me.admin})};$('#cm').onkeydown=e=>e.key=='Enter'&&send();lk=''}
+ const send=()=>{const v=$('#cm')?.value||'';chatSend(v)};$('#cs').onclick=send;$('#cm').onkeydown=e=>e.key==='Enter'&&send();
+ $('#chat').onclick=e=>{const b=e.target.closest('[data-chat-action]');if(b)chatAction(b.dataset.chatAction,b)};
+ $('#sk').onclick=e=>{const b=e.target.closest('button');if(b)chatSend(b.textContent)};
+ startGameChat();lk=''
+}
 
 function login(){
  me=null;authSession=null;$('#app').className='';
