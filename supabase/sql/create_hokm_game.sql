@@ -20,6 +20,8 @@ create table if not exists public.hokm_rooms (
   trick_cards jsonb not null default '[]'::jsonb,
   team1_hands int not null default 0,
   team2_hands int not null default 0,
+  team1_matches int not null default 0,
+  team2_matches int not null default 0,
   winner_team int,
   created_at timestamptz not null default now(),
   started_at timestamptz,
@@ -188,7 +190,7 @@ end $$;
 create or replace function public.hokm_play_card(p_room uuid,p_card text)
 returns jsonb language plpgsql security definer set search_path=public
 as $$
-declare r public.hokm_rooms%rowtype; st public.hokm_private_state%rowtype; seat_no int; h jsonb; hand jsonb; pos int; suit text; cards jsonb; lead text; n int; winseat int; winsuit text; winrank int; c jsonb; cs text; cr int; nextseat int; t1 int; t2 int; finished_hand boolean:=false; v_winner_team int; totalpot bigint; u record; payout bigint;
+declare r public.hokm_rooms%rowtype; st public.hokm_private_state%rowtype; seat_no int; h jsonb; hand jsonb; pos int; suit text; cards jsonb; lead text; n int; winseat int; winsuit text; winrank int; c jsonb; cs text; cr int; nextseat int; t1 int; t2 int; m1 int; m2 int; finished_hand boolean:=false; v_winner_team int; totalpot bigint; u record; payout bigint;
 begin
  select * into r from public.hokm_rooms where id=p_room and status='playing' for update;
  if not found then raise exception 'room_not_playing'; end if;
@@ -226,11 +228,12 @@ begin
   finished_hand:=true;
  end if;
  if finished_hand then
-  if v_winner_team=1 then t1:=t1+1; else t2:=t2+1; end if;
-  update public.hokm_rooms set team1_hands=t1,team2_hands=t2,trick_cards='[]'::jsonb,lead_suit=null,
+  m1:=r.team1_matches; m2:=r.team2_matches;
+  if v_winner_team=1 then m1:=m1+1; else m2:=m2+1; end if;
+  update public.hokm_rooms set team1_hands=t1,team2_hands=t2,team1_matches=m1,team2_matches=m2,trick_cards='[]'::jsonb,lead_suit=null,
    trick_no=0,turn_seat=winseat where id=p_room;
   update public.hokm_private_state set hands=h where room_id=p_room;
-  if t1>=r.target_hands or t2>=r.target_hands then
+  if m1>=r.target_hands or m2>=r.target_hands then
    totalpot:=r.pot;
    for u in select user_id from public.hokm_players where room_id=p_room and team=v_winner_team loop
     payout:=totalpot/2;
@@ -273,7 +276,7 @@ begin
  select * into st from public.hokm_private_state where room_id=p_room;
  select coalesce(jsonb_agg(jsonb_build_object('seat',hp.seat,'username',gp.username,'team',hp.team,'connected',hp.connected) order by hp.seat),'[]'::jsonb)
  into players from public.hokm_players hp join public.game_profiles gp on gp.id=hp.user_id where hp.room_id=p_room;
- return jsonb_build_object('room',jsonb_build_object('id',r.id,'code',r.code,'status',r.status,'entry_fee',r.entry_fee,'target_hands',r.target_hands,'pot',r.pot,'hand_no',r.hand_no,'hakim_seat',r.hakim_seat,'trump_suit',r.trump_suit,'turn_seat',r.turn_seat,'trick_no',r.trick_no,'lead_suit',r.lead_suit,'trick_cards',r.trick_cards,'team1_hands',r.team1_hands,'team2_hands',r.team2_hands,'winner_team',r.winner_team),
+ return jsonb_build_object('room',jsonb_build_object('id',r.id,'code',r.code,'status',r.status,'entry_fee',r.entry_fee,'target_hands',r.target_hands,'pot',r.pot,'hand_no',r.hand_no,'hakim_seat',r.hakim_seat,'trump_suit',r.trump_suit,'turn_seat',r.turn_seat,'trick_no',r.trick_no,'lead_suit',r.lead_suit,'trick_cards',r.trick_cards,'team1_hands',r.team1_hands,'team2_hands',r.team2_hands,'team1_matches',r.team1_matches,'team2_matches',r.team2_matches,'winner_team',r.winner_team),
  'players',players,'my_seat',seat_no,'my_hand',coalesce(st.hands->seat_no,'[]'::jsonb));
 end $$;
 
