@@ -178,8 +178,11 @@ end $$;
 -- Remove default PUBLIC execution from every privileged RPC, then grant only authenticated users.
 revoke all on function public.game_manager_review_profile(uuid,boolean) from public, anon;
 revoke all on function public.game_manager_review_coin_request(uuid,boolean) from public, anon;
-revoke all on function public.game_place_bet(uuid,int) from public, anon;
-revoke all on function public.game_settle_round(uuid,int,uuid[]) from public, anon;
+-- Disable legacy RPCs: the old settle function accepted caller-supplied winners/outcome.
+revoke all on function public.game_place_bet(uuid,int) from public, anon, authenticated;
+revoke all on function public.game_settle_round(uuid,int,uuid[]) from public, anon, authenticated;
+revoke all on function public.game_manager_review_profile(uuid,boolean) from authenticated;
+revoke all on function public.game_manager_review_coin_request(uuid,boolean) from authenticated;
 revoke all on function public.game_create_room(text,int,bigint,numeric) from public, anon;
 revoke all on function public.game_join_room(text) from public, anon;
 revoke all on function public.game_submit_bet(uuid,int) from public, anon;
