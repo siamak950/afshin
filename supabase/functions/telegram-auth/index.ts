@@ -25,7 +25,7 @@ async function validateInitData(raw:string, botToken:string) {
   const p=new URLSearchParams(raw), hash=p.get("hash")||"";
   if(!/^[a-f0-9]{64}$/i.test(hash)) throw new Error("telegram_hash_invalid");
   p.delete("hash");
-  const pairs=[...p.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v);
+  const pairs=[...p.entries()].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0).map(([k,v])=>k+"="+v);
   const secret=await hmac(new TextEncoder().encode("WebAppData"),botToken);
   const expected=hex(await hmac(secret,pairs.join("\n")));
   if(!safeEqual(expected,hash.toLowerCase())) throw new Error("telegram_signature_invalid");
