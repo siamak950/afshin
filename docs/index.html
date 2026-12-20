@@ -589,7 +589,7 @@ function hokmRenderState(st,id){
   html+=`<div class="mu">برای شروع باید هر چهار جایگاه پر شود. جایگاه‌های ۱ و ۳ هم‌تیمی‌اند و جایگاه‌های ۲ و ۴ هم‌تیمی.</div>`;
   if(isOwner)html+='<button id="hokmStart" style="width:100%;margin-top:10px" '+(players.length!==4?'disabled':'')+'>🚀 شروع و پخش کارت‌ها</button><button id="hokmCancel" class="r" style="width:100%;margin-top:8px">لغو اتاق و بازگشت سکه‌ها</button>';
  }else{
-  html+=`<div class="row"><span class="coin">تیم ۱: ${r.team1_hands} دست</span><span class="coin">تیم ۲: ${r.team2_hands} دست</span></div>`;
+  html+=`<div class="row"><span class="coin">تیم ۱: ${r.team1_matches||0} برد</span><span class="coin">تیم ۲: ${r.team2_matches||0} برد</span></div>`;
   if(r.status==='choosing_trump'){
    html+=`<h3>حاکم: جایگاه ${Number(r.hakim_seat)+1}</h3>`;
    if(seat===Number(r.hakim_seat))html+='<div class="mu">خال حکم را انتخاب کن:</div><div class="row">'+Object.entries(hokmSuitName).map(([k,v])=>`<button class="g" data-hokm-suit="${k}">${v}</button>`).join('')+'</div>';
