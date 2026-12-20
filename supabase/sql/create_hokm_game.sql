@@ -218,7 +218,7 @@ begin
   if left(cs,1)=r.trump_suit then
    if winsuit<>r.trump_suit or cr>winrank then winseat:=(c->>'seat')::int;winsuit:=r.trump_suit;winrank:=cr;end if;
   elsif winsuit<>r.trump_suit and left(cs,1)=lead and cr>winrank then
-   winseat:=(c.value->>'seat')::int;winsuit:=lead;winrank:=cr;
+   winseat:=(c->>'seat')::int;winsuit:=lead;winrank:=cr;
   end if;
  end loop;
  t1:=r.team1_hands; t2:=r.team2_hands;
