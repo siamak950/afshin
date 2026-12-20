@@ -573,11 +573,88 @@ function vHokmLobby(){
 }
 function vHokmRoom(id){
  hokmStopPoll();hokmRoomId=id;localStorage.setItem('hokm_room_id',id);
- const a=$('#app');a.className='';
- a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><div class="row"><button id="hokmLobbyBack" class="g">⬅️ فهرست اتاق‌ها</button><span class="sp"></span><b id="hokmCodeTitle">اتاق حکم</b></div><div id="hokmRoomBody" class="c">⏳ دریافت وضعیت اتاق...</div></div></div>`;
- bindTop();$('#hokmLobbyBack').onclick=()=>vHokmLobby();
-  let hokmBotBusy=false;
-  const load=async()=>{if(!$('#hokmRoomBody'))return;try{await gameRpc('hokm_heartbeat',{p_room:id});let st=await gameRpc('hokm_get_state',{p_room:id});const rr=st.room||{},pp=st.players||[];const botSeat=rr.status==='choosing_trump'?Number(rr.hakim_seat):Number(rr.turn_seat);const botTurn=pp.some(p=>Number(p.seat)===botSeat&&p.is_bot===true);if(Number(st.my_seat)===0&&botTurn&&!hokmBotBusy){hokmBotBusy=true;try{await gameRpc('hokm_bot_auto',{p_room:id});st=await gameRpc('hokm_get_state',{p_room:id});}finally{hokmBotBusy=false;}}hokmRenderState(st,id);}catch(e){const box=$('#hokmRoomBody');if(box)box.innerHTML='<div class="mu">❌ '+esc(hokmError(e))+'</div><button id="hokmBackList" class="g">بازگشت به فهرست</button>';const b=$('#hokmBackList');if(b)b.onclick=()=>vHokmLobby();}};
+ const a=$('#app');a.className='hokm-fullscreen';
+ a.innerHTML=`<style>
+ html,body{height:100%;overflow:hidden}
+ #app.hokm-fullscreen{height:100dvh;min-height:100dvh;overflow:hidden;background:#071b16}
+ #app.hokm-fullscreen>.top{display:none!important}
+ .hokm-fullscreen .hokm-page{height:100%;min-height:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 8px env(safe-area-inset-bottom,0px);gap:6px}
+ .hokm-fullscreen .hokm-toolbar{height:48px;flex:none;display:flex;align-items:center;gap:8px;color:#ffe7b0}
+ .hokm-fullscreen .hokm-toolbar button{min-width:46px;min-height:42px;font-size:19px}
+ .hokm-fullscreen #hokmRoomBody{flex:1;min-height:0;overflow:auto!important;margin:0!important;padding:8px!important;border-radius:16px!important}
+ .hokm-fullscreen .hokm-shell{max-width:1100px;width:100%;min-height:100%;margin:auto;display:flex;flex-direction:column;justify-content:space-between}
+ .hokm-fullscreen .hokm-head{font-size:15px;padding:8px 12px}
+ .hokm-fullscreen .hokm-stat{font-size:14px}
+ .hokm-fullscreen .hokm-arena{flex:1;min-height:clamp(340px,52vh,620px);padding:75px 14px 90px}
+ .hokm-fullscreen .hokm-center{min-height:270px}
+ .hokm-fullscreen .hokm-trick{width:min(100%,500px);height:270px}
+ .hokm-fullscreen .hokm-card{width:72px;height:104px;padding:8px;border-radius:11px}
+ .hokm-fullscreen .hokm-card-corner b{font-size:19px}
+ .hokm-fullscreen .hokm-card-corner i{font-size:20px}
+ .hokm-fullscreen .hokm-card-watermark{font-size:54px}
+ .hokm-fullscreen .hokm-card-bottom{font-size:14px;line-height:14px}
+ .hokm-fullscreen .hokm-card-small{width:68px;height:98px}
+ .hokm-fullscreen .hokm-hand-wrap{margin-top:8px;padding:10px}
+ .hokm-fullscreen .hokm-hand{justify-content:flex-start;gap:5px;min-height:132px;padding:10px 6px 14px;overflow-x:auto;overscroll-behavior-x:contain}
+ .hokm-fullscreen .hokm-hand button{min-width:64px;min-height:108px;padding:0!important;margin:0!important;touch-action:manipulation}
+ .hokm-fullscreen .hokm-hand button .hokm-card{width:68px;height:100px}
+ .hokm-fullscreen .hokm-hand button:disabled{opacity:.72}
+ .hokm-fullscreen .hokm-player{font-size:13px;padding:8px 11px;max-width:38%}
+ .hokm-fullscreen .hokm-player-meta b{font-size:13px}
+ .hokm-fullscreen .hokm-player-meta small{font-size:11px}
+ .hokm-fullscreen .hokm-avatar{width:34px;height:34px}
+ .hokm-fullscreen .hokm-menu{position:absolute;z-index:10001;top:56px;right:8px;width:min(310px,88vw);padding:14px;border:1px solid #e6c77b88;border-radius:16px;background:#101b2df5;box-shadow:0 12px 40px #000b;display:none}
+ .hokm-fullscreen .hokm-menu.open{display:block}
+ .hokm-fullscreen .hokm-menu button{width:100%;min-height:46px;margin-top:8px}
+ .hokm-fullscreen .hokm-menu p{font-size:13px;line-height:1.9;color:#e4e0d1}
+ .hokm-fullscreen .hokm-menu-shade{position:absolute;inset:48px 0 0;z-index:10000;background:#0008;display:none}
+ .hokm-fullscreen .hokm-menu-shade.open{display:block}
+ @media(max-width:600px){
+  .hokm-fullscreen .hokm-page{padding-left:4px;padding-right:4px;gap:4px}
+  .hokm-fullscreen .hokm-toolbar{height:44px}
+  .hokm-fullscreen .hokm-arena{min-height:clamp(310px,48vh,480px);padding:62px 4px 72px;border-width:5px}
+  .hokm-fullscreen .hokm-center{min-height:220px}
+  .hokm-fullscreen .hokm-trick{height:220px}
+  .hokm-fullscreen .hokm-card{width:60px;height:88px}
+  .hokm-fullscreen .hokm-card-small{width:58px;height:84px}
+  .hokm-fullscreen .hokm-card-corner b{font-size:16px}
+  .hokm-fullscreen .hokm-card-corner i{font-size:17px}
+  .hokm-fullscreen .hokm-card-watermark{font-size:44px}
+  .hokm-fullscreen .hokm-hand-wrap{padding:7px 4px}
+  .hokm-fullscreen .hokm-hand{gap:3px;min-height:112px;padding:6px 3px 10px}
+  .hokm-fullscreen .hokm-hand button{min-width:55px;min-height:88px}
+  .hokm-fullscreen .hokm-hand button .hokm-card{width:54px;height:82px;padding:5px}
+  .hokm-fullscreen .hokm-hand button .hokm-card-corner b{font-size:14px}
+  .hokm-fullscreen .hokm-hand button .hokm-card-corner i{font-size:14px}
+  .hokm-fullscreen .hokm-hand button .hokm-card-watermark{font-size:35px}
+  .hokm-fullscreen .hokm-player{padding:5px 6px;gap:4px;max-width:43%}
+  .hokm-fullscreen .hokm-player-meta b{font-size:10px}
+  .hokm-fullscreen .hokm-player-meta small{font-size:9px}
+  .hokm-fullscreen .hokm-avatar{width:25px;height:25px;font-size:14px}
+ }
+ </style>
+ <div class="hokm-page">
+  <div class="hokm-toolbar"><button type="button" class="g" id="hokmMenuBtn" aria-label="منوی بازی">☰</button><b id="hokmCodeTitle">میز حکم</b><span class="sp"></span><span class="mu">🃏 حکم چهار نفره</span></div>
+  <div id="hokmMenuShade" class="hokm-menu-shade"></div>
+  <aside id="hokmSideMenu" class="hokm-menu">
+   <h3>☰ منوی بازی حکم</h3>
+   <p>🃏 کارت‌ها را با لمس انتخاب کن. اگر نوبت تو باشد، کارت روی میز قرار می‌گیرد. کارت‌های دستت را برای دیدن همه کارت‌ها افقی حرکت بده.</p>
+   <p>👥 جایگاه‌های روبه‌رو هم‌تیمی هستند. خال حکم در بالای میز مشخص است.</p>
+   <button type="button" class="g" id="hokmMenuRefresh">🔄 تازه‌سازی بازی</button>
+   <button type="button" class="g" id="hokmMenuLobby">🚪 فهرست اتاق‌ها</button>
+   <button type="button" class="r" id="hokmMenuExit">⏻ خروج از بازی</button>
+  </aside>
+  <div id="hokmRoomBody" class="c">⏳ دریافت وضعیت اتاق...</div>
+ </div>`;
+ const menu=$('#hokmSideMenu'),shade=$('#hokmMenuShade');
+ const closeMenu=()=>{menu?.classList.remove('open');shade?.classList.remove('open')};
+ const toggleMenu=()=>{menu?.classList.toggle('open');shade?.classList.toggle('open')};
+ $('#hokmMenuBtn').onclick=toggleMenu;shade.onclick=closeMenu;
+ $('#hokmMenuRefresh').onclick=()=>{closeMenu();load();};
+ $('#hokmMenuLobby').onclick=()=>{closeMenu();hokmStopPoll();vHokmLobby();};
+ $('#hokmMenuExit').onclick=()=>{closeMenu();if(confirm('از این اتاق خارج شوی و به فهرست بازی‌ها برگردی؟')){hokmStopPoll();localStorage.removeItem('hokm_room_id');vHokmLobby();}};
+ let hokmBotBusy=false;
+ const load=async()=>{if(!$('#hokmRoomBody'))return;try{await gameRpc('hokm_heartbeat',{p_room:id});let st=await gameRpc('hokm_get_state',{p_room:id});const rr=st.room||{},pp=st.players||[];const botSeat=rr.status==='choosing_trump'?Number(rr.hakim_seat):Number(rr.turn_seat);const botTurn=pp.some(p=>Number(p.seat)===botSeat&&p.is_bot===true);if(Number(st.my_seat)===0&&botTurn&&!hokmBotBusy){hokmBotBusy=true;try{await gameRpc('hokm_bot_auto',{p_room:id});st=await gameRpc('hokm_get_state',{p_room:id});}finally{hokmBotBusy=false;}}hokmRenderState(st,id);}catch(e){const box=$('#hokmRoomBody');if(box)box.innerHTML='<div class="mu">❌ '+esc(hokmError(e))+'</div><button id="hokmBackList" class="g">بازگشت به فهرست</button>';const b=$('#hokmBackList');if(b)b.onclick=()=>vHokmLobby();}};
  load();hokmPoll=setInterval(load,2200);
 }
 function hokmCardFace(code,small=false){
