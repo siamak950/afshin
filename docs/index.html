@@ -471,7 +471,7 @@ async function roomRefresh(){
   const localChoice=(watch.pl.find(p=>p.authId===me.authId)||{}).cup;watch.pl=(snap.players||[]).map(p=>({n:p.username,h:p.user_id===me.authId,authId:p.user_id,role:p.role,rdy:!!p.ready,cup:p.cup==null?(p.user_id===me.authId&&!p.ready?localChoice:null):Number(p.cup),gain:0}));
   const r=snap.round;
   if(room.status==='waiting'&&oldRound&&(watch.ph==='res'||watch.ph==='drop')){
-   watch.currentRoundId=null;watch.serverCup=null;watch.serverWinners=[];watch.serverPrize=0;watch.ph='bet';watch.dead=false;watch.land=null;watch.win=[];
+   watch.currentRoundId=null;watch.serverCup=null;watch.serverWinners=[];watch.serverPrize=0;watch.ph='bet';watch.dead=false;watch.land=null;watch.win=[];watch.pl.forEach(p=>{p.cup=null;p.rdy=false;p.gain=0});
   }
   if(room.status==='finished'&&r&&r.status==='settled'&&r.id!==watch.currentRoundId){
    watch.currentRoundId=r.id;watch.serverCup=Number(r.winning_cup);watch.serverWinners=r.winners||[];
