@@ -178,7 +178,7 @@ begin
   for j in 1..8 loop
    if jsonb_array_length(st.deck)=0 then raise exception 'deck_empty'; end if;
    hands:=jsonb_set(hands,array[i::text],(hands->i)||jsonb_build_array(st.deck->0));
-   st.deck:=st.deck-'0';
+   st.deck:=st.deck-0;
   end loop;
  end loop;
  update public.hokm_private_state set hands=hands,deck=st.deck where room_id=p_room;
@@ -188,7 +188,7 @@ end $$;
 create or replace function public.hokm_play_card(p_room uuid,p_card text)
 returns jsonb language plpgsql security definer set search_path=public
 as $$
-declare r public.hokm_rooms%rowtype; st public.hokm_private_state%rowtype; seat_no int; h jsonb; hand jsonb; pos int; suit text; cards jsonb; lead text; n int; winseat int; winsuit text; winrank int; c jsonb; cs text; cr int; nextseat int; t1 int; t2 int; finished_hand boolean:=false; winner_team int; totalpot bigint; u record; payout bigint;
+declare r public.hokm_rooms%rowtype; st public.hokm_private_state%rowtype; seat_no int; h jsonb; hand jsonb; pos int; suit text; cards jsonb; lead text; n int; winseat int; winsuit text; winrank int; c jsonb; cs text; cr int; nextseat int; t1 int; t2 int; finished_hand boolean:=false; v_winner_team int; totalpot bigint; u record; payout bigint;
 begin
  select * into r from public.hokm_rooms where id=p_room and status='playing' for update;
  if not found then raise exception 'room_not_playing'; end if;
@@ -212,9 +212,9 @@ begin
  end if;
  winseat:=-1; winsuit:=''; winrank:=-1;
  for c in select value from jsonb_array_elements(cards) loop
-  cs:=c.value->>'card'; cr:=case substring(cs from 2) when '2' then 2 when '3' then 3 when '4' then 4 when '5' then 5 when '6' then 6 when '7' then 7 when '8' then 8 when '9' then 9 when 'T' then 10 when 'J' then 11 when 'Q' then 12 when 'K' then 13 else 14 end;
+  cs:=c->>'card'; cr:=case substring(cs from 2) when '2' then 2 when '3' then 3 when '4' then 4 when '5' then 5 when '6' then 6 when '7' then 7 when '8' then 8 when '9' then 9 when 'T' then 10 when 'J' then 11 when 'Q' then 12 when 'K' then 13 else 14 end;
   if left(cs,1)=r.trump_suit then
-   if winsuit<>r.trump_suit or cr>winrank then winseat:=(c.value->>'seat')::int;winsuit:=r.trump_suit;winrank:=cr;end if;
+   if winsuit<>r.trump_suit or cr>winrank then winseat:=(c->>'seat')::int;winsuit:=r.trump_suit;winrank:=cr;end if;
   elsif winsuit<>r.trump_suit and left(cs,1)=lead and cr>winrank then
    winseat:=(c.value->>'seat')::int;winsuit:=lead;winrank:=cr;
   end if;
@@ -222,23 +222,23 @@ begin
  t1:=r.team1_hands; t2:=r.team2_hands;
  if winseat in (0,2) then t1:=t1+1; else t2:=t2+1; end if;
  if t1=7 or t2=7 then
-  winner_team:=case when t1=7 then 1 else 2 end;
+  v_winner_team:=case when t1=7 then 1 else 2 end;
   finished_hand:=true;
  end if;
  if finished_hand then
-  if winner_team=1 then t1:=t1+1; else t2:=t2+1; end if;
+  if v_winner_team=1 then t1:=t1+1; else t2:=t2+1; end if;
   update public.hokm_rooms set team1_hands=t1,team2_hands=t2,trick_cards='[]'::jsonb,lead_suit=null,
    trick_no=0,turn_seat=winseat where id=p_room;
   update public.hokm_private_state set hands=h where room_id=p_room;
   if t1>=r.target_hands or t2>=r.target_hands then
    totalpot:=r.pot;
-   for u in select user_id from public.hokm_players where room_id=p_room and team=winner_team loop
+   for u in select user_id from public.hokm_players where room_id=p_room and team=v_winner_team loop
     payout:=totalpot/2;
     update public.game_profiles set coins=coins+payout,updated_at=now() where id=u.user_id;
     insert into public.game_coin_ledger(user_id,delta,reason,reference_id) values(u.user_id,payout,'hokm_prize',p_room);
    end loop;
-   update public.hokm_rooms set status='finished',winner_team=winner_team,finished_at=now() where id=p_room;
-   return jsonb_build_object('played',p_card,'trick_complete',true,'trick_winner',winseat,'hand_winner',winner_team,'match_winner',winner_team,'payout_each',totalpot/2);
+   update public.hokm_rooms set status='finished',winner_team=v_winner_team,finished_at=now() where id=p_room;
+   return jsonb_build_object('played',p_card,'trick_complete',true,'trick_winner',winseat,'hand_winner',v_winner_team,'match_winner',v_winner_team,'payout_each',totalpot/2);
   end if;
   -- New hand starts with a fresh shuffled deck. The previous hand's winner leads.
   select array_agg(card order by random()) into deck from (
