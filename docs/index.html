@@ -166,7 +166,7 @@ function lbInit(){const rl=d=>{const t=Date.now()-d*864e5;$('#lbl').innerHTML=Ob
  $('#lbt').onclick=e=>{const d=+e.target.dataset.d;if(!d)return;[...$('#lbt').children].forEach(b=>b.classList.toggle('on',b==e.target));rl(d)};
  const rs=()=>{const w=me.tw||0,bt=(a,k,cur)=>a.map((x,i)=>`<button class="g${cur==i?' on':''}" data-${k}="${i}"${w<x.w?' disabled':''}>${x.n}${w<x.w?' 🔒'+x.w:''}</button>`).join('');$('#sks').innerHTML='تعداد بردهای شما: '+w+' (با برد بیشتر، ظاهر جدید باز می‌شود)<div class="row">توپ: '+bt(SK,'b',me.bs||0)+'</div><div class="row">لیوان: '+bt(CS,'c',me.cs||0)+'</div>'};rs();
  $('#sks').onclick=e=>{const b=e.target.dataset.b,c=e.target.dataset.c,w=me.tw||0;if(b!=null&&w>=SK[b].w)me.bs=+b;if(c!=null&&w>=CS[c].w)me.cs=+c;save();rs()};
- $('#capb').onclick=()=>{me.cap=Math.max(0,Math.floor(+$('#cap').value)||0);save();$('#capm').textContent=me.cap?'سقف فعلی: '+me.cap+' سکه در روز':'سقف حذف شد'}}
+ const capb=$('#capb');if(capb)capb.onclick=()=>{me.cap=Math.max(0,Math.floor(+$('#cap').value)||0);save();$('#capm').textContent=me.cap?'سقف فعلی: '+me.cap+' سکه در روز':'سقف حذف شد'}}
 let AD=null;
 const BX=()=>SET.box||(SET.box={lost:0,gift:0,ll:[],gl:[]}),lt=n=>{const l=DM[n].l;return l.length?l[l.length-1].t:0};
 function boxAdd(g){const h=g.pl.filter(p=>p.h&&p.rdy),a=h.length*g.bt;if(!a)return;const b=BX();b.lost+=a;b.ll.push({t:Date.now(),a,g:g.id,n:h.map(p=>p.n).join('، ')});if(b.ll.length>100)b.ll.shift();save()}
@@ -426,8 +426,11 @@ function vLobby(){
  const a=$('#app');a.className='';
  a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><h3>🎮 انتخاب بازی</h3><div class="seg"><button class="on" disabled>تک‌نفره · آنلاین</button><button disabled title="به‌زودی">۲ نفره · به‌زودی</button><button disabled title="به‌زودی">۵ نفره · به‌زودی</button><button disabled title="به‌زودی">۱۰ نفره · به‌زودی</button></div><div class="msg" id="mi" style="max-width:none">شرط ثابت سرور: <b class="coin">${serverBet}</b> سکه · ضریب: <b class="coin">×${serverMult}</b> · جایزه برد: <b class="coin">${serverBet*serverMult}</b> سکه<br>۵ لیوان · نتیجه و موجودی فقط در سرور محاسبه می‌شوند.</div><button id="fd">🎯 ورود به بازی آنلاین</button><div class="msg" id="qs"></div><div class="mu" style="text-align:center">بازی چندنفره پس از اتصال کامل اتاق‌ها فعال می‌شود.</div></div></div>`;
  mkDr([['🏆 برترین‌ها','<div class="seg" id="lbt"><button class="on" data-d="1">امروز</button><button data-d="7">این هفته</button></div><div id="lbl" class="mu"></div>'],['🎨 ظاهر','<div id="sks" class="mu"></div>'],['ℹ️ قوانین','<div class="mu">در هر دور ۱۰ سکه از موجودی سرور کسر می‌شود. در صورت برد، ۴۰ سکه به موجودی سرور اضافه می‌شود. در صورت باخت، ۱۰ سکه به قلک باخت‌ها منتقل می‌شود.</div><div class="mu">نتیجه، برد، باخت و موجودی توسط Supabase تعیین می‌شوند. انیمیشن گوشی فقط نمایش نتیجه است.</div><div class="mu">سکه‌ها مجازی‌اند و ارزش نقدی ندارند.</div>'],...PP()]);
- bindTop();lbInit();pInit();
- $('#fd').onclick=()=>{watch=mk(1,[me.n]);watch.serverMode=true;watch.bt=10;watch.m=4;watch.gold=-1;watch.sup=new Set();watch.c=2;vGame()};
+ bindTop();
+ $('#fd').onclick=()=>{try{watch=mk(1,[me.n]);watch.serverMode=true;watch.bt=10;watch.m=4;watch.gold=-1;watch.sup=new Set();watch.c=2;vGame()}catch(e){const q=$('#qs');if(q)q.textContent='❌ ورود به بازی ناموفق بود: '+(e.message||String(e));}};
+ try{lbInit()}catch(e){console.error('leaderboard init:',e)}
+ try{pInit()}catch(e){console.error('player panel init:',e)}
+ refreshAnnouncement();if(window.announcementTimer)clearInterval(window.announcementTimer);window.announcementTimer=setInterval(refreshAnnouncement,15000);
 }function vGame(){
  const g=watch;
  try{history.pushState({d:1},'')}catch(e){}
