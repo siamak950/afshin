@@ -76,8 +76,9 @@ function gift(){if(me.admin||!watch)return;const g=watch,a=Math.min(500,Math.max
 function gv(e){const b=e.target.closest('[data-gr]');if(!b||!watch||me.admin)return;const m=watch.chat.find(x=>x.id==b.dataset.gr);if(!m||m.st!='p'||m.n==me.n)return;const d=new Date().toDateString(),say=t=>watch.chat.push({n:'سیستم',m:t});
  if(me.gd!=d){me.gd=d;me.gs=0}if(me.coins<m.rq)return say('سکه‌ی کافی برای هدیه ندارید');if(me.gs+m.rq>1000)return say('سقف هدیه‌ی روزانه (۱۰۰۰ سکه) پر شده');
  me.coins-=m.rq;me.gs+=m.rq;if(USERS[m.n])USERS[m.n].coins+=m.rq;m.st='ok';m.by=me.n;save()}
-function adm2(){$('#ab').onclick=async()=>{const n=$('#an').value.trim().replace(/^@/,'').toLowerCase(),p=$('#ap').value;if(!TG.test(n)||p.length<4||USERS[n])return;USERS[n]={n,ph:await hs(n+':'+p),role:'sub',coins:0};save();$('#an').value=$('#ap').value=''};
- $('#sl').onpointerdown=e=>{const n=e.target.dataset.rm;if(n&&USERS[n]&&USERS[n].role=='sub'){delete USERS[n];save()}}}
+function adm2(){$('#ab').onclick=async()=>{const n=$('#an').value.trim().replace(/^@/,'').toLowerCase(),p=$('#ap').value;if(!TG.test(n))return alert('نام کاربری باید ۵ تا ۳۲ حرف انگلیسی، عدد یا _ باشد');if(p.length<6)return alert('رمز مدیر حداقل ۶ کاراکتر باشد');if(USERS[n])return alert('این نام کاربری قبلاً ثبت شده است');USERS[n]={n,ph:await hs(n+':'+p),role:'sub',coins:0,st:'ok'};save();$('#an').value=$('#ap').value='';alert('مدیر محدود با موفقیت ساخته شد')};
+ $('#sl').onpointerdown=e=>{const n=e.target.dataset.rm,a=e.target.dataset.ma,u=USERS[n];if(!u||u.role!='sub')return;if(a=='ok')u.st='ok';else if(a=='no')u.st='no';else if(n&&confirm('دسترسی مدیر '+n+' حذف شود؟'))delete USERS[n];save()}}
+
 let me=null,watch=null,hl=null,Q=null,mute=0,A=null,GID=0,games=[];
 
 /* ---------- صدا ---------- */
@@ -176,16 +177,17 @@ function shell(panes,bar){const ch=`<div class="c"><h3>💬 چت این بازی
 function login(){me=null;let role='u';$('#app').className='';$('#app').innerHTML=`<div class="bgf">${COL.map((c,i)=>`<i style="--c:${c};left:${6+i*20}%;--s:${26+i*8}px;animation-delay:${-i*3.2}s"></i>`).join('')}</div><div class="auth"><div class="c lg"><div class="logo">🎯</div><h1>لیوان و توپ</h1><div class="mu" style="text-align:center">نسخه آزمایشی · امتیازها مجازی‌اند · بازی چندنفره هنوز به سرور متصل نیست</div>
  <div class="seg" id="sg"><button class="on" data-v="u">🎮 بازیکن</button><button data-v="a">🛡️ مدیر</button></div>
  <input id="nm" dir="ltr" placeholder="نام کاربری (بدون @)" autocapitalize="off" autocomplete="off"><input id="pw" type="password" placeholder="رمز عبور"><input id="cd" type="password" placeholder="کد مدیر اصلی" style="display:none"><div class="row"><button id="go" style="flex:1">ورود</button><button class="g" id="rg" style="flex:1">ثبت‌نام</button></div><div id="er" class="mu"></div><div class="mu" id="hn" style="text-align:center">بازیکن جدید؟ ثبت‌نام کنید و بعد وارد شوید.</div></div></div>`;
- $('#sg').onclick=e=>{const v=e.target.dataset.v;if(!v)return;role=v;[...$('#sg').children].forEach(b=>b.classList.toggle('on',b==e.target));$('#cd').style.display=v=='a'?'':'none';$('#hn').textContent=v=='a'?'اولین بار؟ نام کاربری، رمز دلخواه و کد مدیر اصلی را وارد کنید و «ورود» بزنید. مدیر محدود را مدیر اصلی می‌سازد.':'بازیکن جدید؟ ثبت‌نام کنید و بعد وارد شوید.'};
+ $('#sg').onclick=e=>{const v=e.target.dataset.v;if(!v)return;role=v;[...$('#sg').children].forEach(b=>b.classList.toggle('on',b==e.target));$('#cd').style.display=v=='a'?'':'none';$('#hn').textContent=v=='a'?'مدیر اصلی: فقط بار اول با کد راه‌اندازی ثبت‌نام می‌کند. مدیر جدید: ثبت‌نام کنید تا درخواست شما برای تایید مدیر اصلی ارسال شود.':'بازیکن جدید؟ ثبت‌نام کنید و بعد وارد شوید.'};
  const go=async reg=>{const er=t=>$('#er').textContent=t;try{au();const n=$('#nm').value.trim().replace(/^@/,'').toLowerCase(),p=fa($('#pw').value.trim()),cd=fa($('#cd').value.trim()),adm=role=='a';
   if(!(adm?/^[a-z][a-z0-9_]{2,31}$/:TG).test(n))return er(adm?'نام کاربری: ۳ تا ۳۲ حرف انگلیسی، عدد یا _':'نام کاربری تلگرام درست نیست (۵ تا ۳۲ حرف انگلیسی، عدد یا _)');if(p.length<4)return er('رمز حداقل ۴ کاراکتر باشد');
   const h=await hs(n+':'+p),u=USERS[n];
-  if(reg){if(u)return er('این آیدی تلگرام قبلاً ثبت شده؛ هر آیدی فقط یک حساب دارد. اگر حساب شماست «ورود» بزنید');
-   if(adm){if(Object.values(USERS).some(x=>x.role=='owner'))return er('مدیر اصلی قبلاً ساخته شده. با همان حساب وارد شوید.');if(cd!='admin123')return er('کد مدیر اصلی درست نیست');USERS[n]={n,ph:h,role:'owner',coins:0}}
-   else USERS[n]={n,ph:h,role:'user',coins:100,st:'p'};save();return er(adm?'✅ ثبت‌نام انجام شد. حالا «ورود» بزنید.':'✅ ثبت‌نام انجام شد؛ بعد از تایید مدیر می‌توانید وارد شوید.')}
+  if(reg){if(u)return er('این نام کاربری قبلاً ثبت شده؛ برای ورود از گزینه ورود استفاده کنید');
+   if(adm){if(!Object.values(USERS).some(x=>x.role=='owner')){if(cd!='admin123')return er('کد راه‌اندازی مدیر اصلی درست نیست');USERS[n]={n,ph:h,role:'owner',coins:0};save();return er('✅ حساب مدیر اصلی ساخته شد. حالا وارد شوید.')}
+    USERS[n]={n,ph:h,role:'sub',coins:0,st:'p'};save();return er('✅ درخواست مدیریت ثبت شد. پس از تایید مدیر اصلی می‌توانید وارد شوید.')}
+   USERS[n]={n,ph:h,role:'user',coins:100,st:'p'};save();return er('✅ ثبت‌نام بازیکن انجام شد؛ پس از تایید مدیر می‌توانید وارد شوید.')}
   if(adm&&cd=='admin123'&&!Object.values(USERS).some(x=>x.role=='owner')){if(u&&u.ph!=h)return er('رمز اشتباه است');if(!u)USERS[n]={n,ph:h,role:'owner',coins:0};else{u.role='owner';u.coins=0}save();return go(0)}
   if(!u)return er('این نام ثبت‌نام نشده است');if(u.ph!=h)return er('رمز اشتباه است');if(adm!=(u.role!='user'))return er(adm?'این حساب مدیر نیست':'این حساب مدیر است؛ دکمه‌ی «مدیر» را بزنید');
-  if(u.role=='user'&&u.st=='p')return er('حساب شما هنوز توسط مدیر تایید نشده است');if(u.role=='user'&&u.st=='no')return er('ثبت‌نام شما توسط مدیر رد شده است');
+  if((u.role=='user'||u.role=='sub')&&u.st=='p')return er(u.role=='sub'?'درخواست مدیریت شما هنوز توسط مدیر اصلی تایید نشده است':'حساب شما هنوز توسط مدیر تایید نشده است');if((u.role=='user'||u.role=='sub')&&u.st=='no')return er('درخواست ثبت‌نام شما توسط مدیر رد شده است');
   me=u;me.admin=u.role!='user';me.sub=u.role=='sub';try{localStorage.setItem('plk2s',n)}catch(e){}me.admin?vAdmin():vLobby()}catch(e){er('خطا: '+(e.message||e))}};
  $('#go').onclick=()=>go(0);$('#rg').onclick=()=>go(1)}
 function vLobby(){let size=5;const a=$('#app');a.className='';a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><h3>🎮 انتخاب بازی</h3><div class="seg" id="sz">${[1,2,5,10].map(n=>`<button data-n="${n}"${n==5?' class="on"':''}>${n==1?'تک‌نفره':n+' نفره'}</button>`).join('')}</div><div class="msg" id="mi" style="max-width:none"></div><button id="fd">✅ تایید و ورود به بازی</button><div class="msg" id="qs"></div><div class="mu" style="text-align:center">جدول برترین‌ها، ظاهر، سقف شرط و قوانین در منوی ☰</div></div></div>`;
@@ -219,12 +221,12 @@ function ui(n){if(!watch||!$('#st'))return;const g=watch;
  const gl=$('#gl');if(gl)gl.innerHTML=`<div class="mu">بازی‌های زنده: ${games.length} · بازیکنان: ${games.reduce((a,g)=>a+g.pl.length,0)}</div>`+games.map(x=>`<div class="gr${x===g?' on':''}" data-g="${x.id}"><b>#${x.id}</b> · ${x.pl.length} نفره · ${x.ph=='bet'?'شرط':x.ph=='drop'?'در حال افتادن':'نتیجه'}<br>${x.pl.slice(0,4).map(p=>`<span data-u="${esc(p.n)}" class="mu">${esc(p.n)}</span>`).join('، ')}${x.pl.length>4?'…':''}</div>`).join('')}
 function put(e,h){if(e&&e._h!==h){e._h=h;e.innerHTML=h}}
 function reqUi(){dmUi();put($('#ul'),Object.values(USERS).filter(u=>u.role=='user').map(u=>`<div class="row"><span>👤 <b>${esc(u.n)}</b> <span class="mu">${u.st=='p'?'⏳ در انتظار':u.st=='no'?'❌ رد شده':'✅ تایید شده'} · 🪙 ${u.coins}</span></span>${u.st=='p'||u.st=='no'?`<button data-ua="ok" data-un="${esc(u.n)}">تأیید</button>`:''}${u.st!='no'?`<button class="g" data-ua="no" data-un="${esc(u.n)}">رد</button>`:''}<button class="r" data-ua="del" data-un="${esc(u.n)}">حذف</button></div>`).join('')||'<div class="mu">کاربری نیست</div>');
- put($('#sl'),Object.values(USERS).filter(u=>u.role=='sub').map(u=>`<div class="row">🛡️ ${esc(u.n)}<button class="r" data-rm="${esc(u.n)}">حذف</button></div>`).join('')||'<div class="mu">مدیر محدودی نیست</div>');
+ put($('#sl'),Object.values(USERS).filter(u=>u.role=='sub').map(u=>`<div class="row">🛡️ ${esc(u.n)} <span class="mu">${u.st=='p'?'⏳ درخواست تایید':u.st=='no'?'❌ رد شده':'✅ فعال'}</span>${u.st=='p'?`<button data-ma="ok" data-rm="${esc(u.n)}">تایید</button><button class="g" data-ma="no" data-rm="${esc(u.n)}">رد</button>`:''}<button class="r" data-rm="${esc(u.n)}">حذف</button></div>`).join('')||'<div class="mu">مدیر محدودی نیست</div>');
  put($('#rq'),REQ.filter(r=>r.st=='p').map(r=>`<div class="row"><span>${esc(r.n)}: <b class="coin">${r.a}</b> سکه · ${r.p.toLocaleString('fa-IR')} تومان<br><span class="mu">کارت ...${esc(r.l4)} · پیگیری ${esc(r.tr)}</span></span><button data-a="ok" data-id="${r.id}">تأیید</button><button class="r" data-a="no" data-id="${r.id}">رد</button></div>`).join('')||'<div class="mu">درخواستی نیست</div>');
  const ol=$('#rl');if(ol)put(ol,REQ.filter(r=>r.n==me.n).slice(-5).map(r=>r.a+' سکه: '+ST[r.st]).join('<br>'));
  const cn=$('#cn');if(cn)cn.textContent=me.coins;const kb=$('#skb');if(kb)kb.textContent=me.sk>1?'🔥'+me.sk:''}
 function boot(){let n=null;try{n=localStorage.getItem('plk2s')}catch(e){}const u=n&&USERS[n];
- if(u&&!(u.role=='user'&&(u.st=='p'||u.st=='no'))){me=u;me.admin=u.role!='user';me.sub=u.role=='sub';me.admin?vAdmin():vLobby()}else login()}
+ if(u&&!((u.role=='user'||u.role=='sub')&&(u.st=='p'||u.st=='no'))){me=u;me.admin=u.role!='user';me.sub=u.role=='sub';me.admin?vAdmin():vLobby()}else login()}
 function doBack(){if(!me)return;const d=$('#dw');if(d&&d.classList.contains('open'))return closeDr();if(!me.admin&&watch){leave();vLobby()}}
 function back(){history.state&&history.state.d?history.back():doBack()}
 
