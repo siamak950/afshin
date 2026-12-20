@@ -66,7 +66,7 @@ Deno.serve(async req => {
     let authId:string;
     const ownerTelegramId=Deno.env.get("OWNER_TELEGRAM_ID")||"";
     if(action==="set_admin_username") {
-      const token=(req.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       if(!token) return json({error:"admin_session_required"},401);
       const client=createClient(url,publishable,{auth:{autoRefreshToken:false,persistSession:false}});
       const verified=await client.auth.getUser(token);
@@ -87,7 +87,7 @@ Deno.serve(async req => {
         });
         if(created.error) throw new Error("account_create_failed:"+created.error.message);
         authId=created.data.user.id;
-        const wait=await admin.from("game_profiles").select("id,username,role,status,coins,telegram_user_id").eq("id",authId).single();
+        const wait=await admin.from("game_profiles").select("id,username,admin_login_username,role,status,coins,telegram_user_id").eq("id",authId).single();
         if(wait.error) throw new Error("profile_bootstrap_failed:"+wait.error.message);
         profile=wait.data;
       } else {
@@ -113,7 +113,7 @@ Deno.serve(async req => {
       if(action==="register") throw new Error("session_issue_failed:"+(signed.error?.message||"no_session"));
       return json({error:"invalid_password"},401);
     }
-    const fresh=await admin.from("game_profiles").select("id,username,role,status,coins,telegram_user_id").eq("id",authId).single();
+    const fresh=await admin.from("game_profiles").select("id,username,admin_login_username,role,status,coins,telegram_user_id").eq("id",authId).single();
     if(fresh.error) throw new Error("profile_read_failed:"+fresh.error.message);
     profile=fresh.data;
     return json({
