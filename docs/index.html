@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>لیوان و توپ | نسخه آزمایشی</title>
+<meta name="claude:search" content="بازی گروهی لیوان و توپ (شبیه Plinko) به فارسی. بازیکن‌ها در لابی منتظر می‌مانند تا اتاق ۲ تا ۱۰ نفره پر شود، لیوان و رنگ توپ را حدس می‌زنند و توپ با فیزیک واقعی و میله‌های فنری می‌افتد. هر بازی چت خودش را دارد و مدیر می‌تواند بازی‌ها را زنده تماشا کند. سکه‌ها مجازی‌اند. تم تیره.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0b0820;--tx:#f1effc;--mu:#a29fc4;--pr:#7c4dff;--bd:#ffffff22;--cd:#ffffff0d;color-scheme:dark}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f4f2ff;--tx:#1b1740;--mu:#5d5a85;--bd:#00000022;--cd:#ffffffcc;color-scheme:light}}
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font-family:Tahoma,system-ui,sans-serif}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+#app{min-height:100%;display:flex;flex-direction:column}
+.c{background:var(--cd);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:8px}
+h1,h3{margin:0 0 8px}h1{text-align:center}h3{font-size:14px}
+input,button{font:inherit;padding:9px;border-radius:10px;border:1px solid var(--bd);background:var(--cd);color:var(--tx);max-width:100%}
+button{background:linear-gradient(135deg,#7c4dff,#b24dff);border:0;cursor:pointer;font-weight:bold;color:#fff}button.g{background:#8886}button.r{background:#d63b4a}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}.row>input{flex:1;min-width:90px}
+.mu{color:var(--mu);font-size:13px}.coin{font-weight:bold;color:#e0a000}
+.auth{flex:1;display:grid;place-items:center;padding:12px}.lg{width:min(380px,94vw);display:flex;flex-direction:column;gap:10px}
+.top{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--bd)}.sp{flex:1}
+.main{flex:1;display:grid;grid-template-columns:260px minmax(0,1fr) 280px;gap:8px;padding:8px}
+.mid{display:flex;flex-direction:column;gap:6px;align-items:center}
+canvas{width:100%;max-width:360px;aspect-ratio:360/440;border-radius:16px;border:1px solid var(--bd);box-shadow:0 0 30px #7c4dff55;touch-action:manipulation}
+.msg{padding:8px;border-radius:10px;background:var(--cd);text-align:center;font-size:14px;width:100%;max-width:360px}
+.seg{display:flex;gap:4px}.seg button{flex:1;background:#8883}.seg button.on{background:var(--pr);color:#fff}
+.dots{display:flex;gap:8px;margin:6px 0}.dot{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer}.dot.on{border-color:#fff;box-shadow:0 0 10px #fff8}
+#chat{height:150px;overflow:auto;font-size:13px;display:flex;flex-direction:column;gap:3px}.m{padding:4px 8px;border-radius:10px;background:var(--cd)}.m.ad{border:1px solid #ffb300}
+.pr{display:flex;gap:6px;align-items:center;font-size:13px;padding:2px 0}.pr i{width:10px;height:10px;border-radius:50%}
+.gr{padding:6px;border-bottom:1px solid var(--bd);cursor:pointer;font-size:13px}.gr.on{background:#7c4dff33}
+@media(max-width:900px){.main{grid-template-columns:1fr}.ap .mid,.ap .rt{display:none}.aw #sd{display:none}}.ap #bk{display:none}@media(min-width:901px){#bk.adm{display:none}}
+.bgf{position:fixed;inset:0;overflow:hidden;z-index:-1}.bgf i{position:absolute;bottom:-80px;width:var(--s);height:var(--s);border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff9,var(--c) 55%);box-shadow:0 0 30px var(--c);animation:up 16s linear infinite}@keyframes up{to{transform:translateY(-125vh)}}
+.logo{font-size:46px;text-align:center}.sk{padding:4px 8px;font-size:20px}.gf{border:1px solid #ffb30099;background:#ffb30022}
+.c{backdrop-filter:blur(10px);box-shadow:0 8px 30px #0003}.top{backdrop-filter:blur(8px)}button:hover{filter:brightness(1.15)}button:disabled{opacity:.5}
+@media(prefers-color-scheme:dark){#app{background:radial-gradient(circle at 85% 0,#3b2398 0,transparent 45%),radial-gradient(circle at 0 100%,#6b1f7a 0,transparent 40%)}}
+.dots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.dot{width:auto;height:auto;border-radius:14px;padding:12px 0;text-align:center;border:2px solid transparent;background:linear-gradient(160deg,#fff7,var(--c) 40%,#0007);transition:transform .15s,box-shadow .15s}.dot b{font-size:11px;color:#fff;text-shadow:0 1px 3px #000a}
+.dot.on{border-color:#fff;transform:scale(1.1);box-shadow:0 0 18px var(--c)}
+.cg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:6px}.cg button{padding:6px 0;font-size:14px;background:#8883;color:var(--tx)}.cg button.on{background:linear-gradient(135deg,#7c4dff,#b24dff);color:#fff;box-shadow:0 0 12px #7c4dffaa}.cg small{display:block;font-size:10px;opacity:.85}
+#er{color:#ff8a9a;font-weight:bold;min-height:18px}
+button.g.on{background:var(--pr)}html,body{overflow:hidden}#app{height:100dvh;min-height:0;overflow:hidden}.top{flex:none;overflow-x:auto}.top button{padding:6px 8px;font-size:13px;white-space:nowrap}.auth{overflow-y:auto}
+.stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px}#cw{flex:1;min-height:0;width:100%;display:flex;justify-content:center;align-items:center}#cv{max-width:none;aspect-ratio:auto}.stage .msg{flex:none;padding:4px 8px;font-size:13px}.stage #jm{flex:none;min-height:14px;font-size:12px}
+.bar{flex:none;display:flex;gap:6px;width:100%;max-width:420px}.bar button{flex:1}.bar #jn{flex:3}
+.dw{position:fixed;inset:0;pointer-events:none;z-index:20}.dw.open{pointer-events:auto}.scr{position:absolute;inset:0;background:#0008;opacity:0;transition:opacity .2s}.dw.open .scr{opacity:1}
+.dr{position:absolute;top:0;bottom:0;right:0;width:min(360px,92vw);background:var(--bg);border-left:1px solid var(--bd);display:flex;flex-direction:column;transform:translateX(105%);transition:transform .22s;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}.dw.open .dr{transform:none}
+.dh{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--bd)}.tb{flex:1;display:flex;gap:4px;overflow-x:auto}.tb button{white-space:nowrap;padding:6px 10px;font-size:13px}.dbd{flex:1;overflow-y:auto;padding:8px}.tp{display:none}.tp.on{display:block}.dr #chat{height:calc(100dvh - 240px);min-height:120px}
+.dmb{height:200px;overflow:auto;display:flex;flex-direction:column;gap:3px;font-size:13px;margin-bottom:6px}#cw{position:relative}.fl{position:absolute;top:30%;left:50%;transform:translateX(-50%);font-size:34px;font-weight:bold;text-shadow:0 2px 8px #000;pointer-events:none;animation:fl 1.6s forwards}@keyframes fl{to{top:8%;opacity:0}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const TGAPP=window.Telegram&&window.Telegram.WebApp; if(TGAPP){TGAPP.ready();TGAPP.expand();}
+const W=360,H=440,CT=360,CW=36,BET=10,PRIZE=500,COL=['#ff4d6d','#ffc300','#2ee59d','#3aa0ff','#b86bff'],CN=['قرمز','زرد','سبز','آبی','بنفش'];
+const BOT=['سارا','علی','مینا','رضا','نگار','امیر','هانیه','کیان','پریسا','بهنام'],PH=['موفق باشید 🍀','من لیوان ۵ رو انتخاب کردم','وای چه فنری بود 😂','این دور قرمز میاد','یکی دیگه بریم'];
+const $=s=>document.querySelector(s),esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const u32=()=>crypto.getRandomValues(new Uint32Array(1))[0],ri=n=>u32()%n;
+const RNG=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const PEG=[];for(let r=0;r<10;r++)for(let c=0;c<=(r%2?9:10);c++)PEG.push({x:c*CW+(r%2?CW:CW/2)-CW/2,y:60+r*28,s:(r*7+c*3)%5==0});
+const DM={},CR=[],USERS={},REQ=[],SET={price:50000,card:'',name:''},ST={p:'⏳ در انتظار بررسی',ok:'✅ سکه داده شد',no:'❌ رد شد'},STK=['😂','🔥','👏','😎','🍀','🎉','😭','🤯'];
+function save(){try{localStorage.setItem('plk2',JSON.stringify({U:USERS,R:REQ,S:SET,D:DM,C:CR}))}catch(e){}}
+try{const d=JSON.parse(localStorage.getItem('plk2')||'{}');Object.assign(USERS,d.U||{});REQ.push(...(d.R||[]));Object.assign(SET,d.S||{});Object.assign(DM,d.D||{});CR.push(...(d.C||[]))}catch(e){}
+function cy(s){let a=0xdeadbeef,b=0x41c6ce57;for(let i=0,c;i<s.length;i++){c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909);b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909);return'c'+(4294967296*(2097151&b)+(a>>>0)).toString(16)}
+async function hs(s){try{if(crypto.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}}catch(e){}return cy(s)}
+const fa=t=>t.replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const TG=/^[a-z][a-z0-9_]{4,31}$/;
+const PEND=(()=>{try{const q=new URLSearchParams(location.search),r=(q.get('room')||'').replace(/[^A-Za-z0-9]/g,'').slice(0,8),n=+q.get('n');return r&&[2,5,10].includes(n)?{room:r,n}:null}catch(e){return null}})();
+const DEF={1:{bet:10,mult:4},2:{bet:10,mult:2},5:{bet:10,mult:5},10:{bet:10,mult:10}};
+const modeOf=n=>Object.assign({},DEF[n],(SET.modes||{})[n]);
+const gapOf=m=>Math.min(.55,Math.max(.04,(m-1)*.06+.04));
+const supN=m=>3;const pk=g=>{const a=PEG.map((p,i)=>i).filter(i=>PEG[i].y>=276),o=new Set();while(o.size<3)o.add(a.splice(ri(a.length),1)[0]);return o};
+const gapLbl=v=>v<.15?'کم':v<.35?'متوسط':'زیاد';
+function gift(){if(me.admin||!watch)return;const g=watch,a=Math.min(500,Math.max(10,Math.floor(+$('#ga').value)||100)),m={n:me.n,rq:a,id:Date.now(),st:'p'};g.chat.push(m);
+ setTimeout(()=>{if(m.st=='p'&&Math.random()<.6){m.st='ok';m.by=BOT[ri(BOT.length)];me.coins+=a;save()}},3000+ri(3000))} /* دمو: ربات‌ها هدیه می‌دهند؛ در نسخه‌ی واقعی فقط بازیکنان واقعی */
+function gv(e){const b=e.target.closest('[data-gr]');if(!b||!watch||me.admin)return;const m=watch.chat.find(x=>x.id==b.dataset.gr);if(!m||m.st!='p'||m.n==me.n)return;const d=new Date().toDateString(),say=t=>watch.chat.push({n:'سیستم',m:t});
+ if(me.gd!=d){me.gd=d;me.gs=0}if(me.coins<m.rq)return say('سکه‌ی کافی برای هدیه ندارید');if(me.gs+m.rq>1000)return say('سقف هدیه‌ی روزانه (۱۰۰۰ سکه) پر شده');
+ me.coins-=m.rq;me.gs+=m.rq;if(USERS[m.n])USERS[m.n].coins+=m.rq;m.st='ok';m.by=me.n;save()}
+function adm2(){$('#ab').onclick=async()=>{const n=$('#an').value.trim().replace(/^@/,'').toLowerCase(),p=$('#ap').value;if(!TG.test(n)||p.length<4||USERS[n])return;USERS[n]={n,ph:await hs(n+':'+p),role:'sub',coins:0};save();$('#an').value=$('#ap').value=''};
+ $('#sl').onpointerdown=e=>{const n=e.target.dataset.rm;if(n&&USERS[n]&&USERS[n].role=='sub'){delete USERS[n];save()}}}
+let me=null,watch=null,hl=null,Q=null,mute=0,A=null,GID=0,games=[];
+
+/* ---------- صدا ---------- */
+function au(){if(!A){try{A=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}A&&A.state=='suspended'&&A.resume();return A}
+function tn(f,t,d,v,f2){const a=au();if(!a||mute)return;const o=a.createOscillator(),g=a.createGain(),n=a.currentTime;o.type=t;o.frequency.setValueAtTime(f,n);f2&&o.frequency.exponentialRampToValueAtTime(f2,n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g);g.connect(a.destination);o.start(n);o.stop(n+d)}
+const SND={d:()=>tn(700,'sine',.3,.2,180),m:()=>tn(1500+ri(900),'triangle',.07,.12),s:()=>{tn(180,'square',.22,.08,760);tn(90,'sine',.2,.15)},c:()=>{tn(200,'sine',.4,.3,50);tn(520,'sine',.15,.12)}};
+
+const SK=[{n:'فوتبال',w:0,a:'#fff',b:'#d2d2d2',p:'#111'},{n:'بسکتبال',w:5,a:'#ffb066',b:'#c4601c',p:'#4a2208'},{n:'طلایی',w:15,a:'#fff3b0',b:'#d9a800',p:'#7a5a00'},{n:'نئون',w:30,a:'#b8ffe9',b:'#10c28a',p:'#04382a'}],CS=[{n:'ساده',w:0,f:'#ffffff18',s:'#ffffff66'},{n:'آبی',w:8,f:'#3aa0ff30',s:'#7cc4ff'},{n:'سبز',w:20,f:'#2ee59d30',s:'#8cffd0'}];
+SND.w=()=>[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tn(f,'triangle',.25,.15),i*110));
+let CF=[];function burst(){try{navigator.vibrate&&navigator.vibrate([80,40,80])}catch(e){}const C=['#ff4d6d','#ffc300','#2ee59d','#3aa0ff','#b86bff'];for(let i=0;i<70;i++)CF.push({x:W/2+(Math.random()-.5)*120,y:H-60,vx:(Math.random()-.5)*7,vy:-Math.random()*8-2,c:C[i%5],l:90})}
+function lbInit(){const rl=d=>{const t=Date.now()-d*864e5;$('#lbl').innerHTML=Object.values(USERS).filter(u=>u.role=='user').map(u=>[u.n,(u.ws||[]).filter(w=>w.t>t).reduce((a,w)=>a+w.a,0)]).filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,10).map((r,i)=>`<div class="row">${['🥇','🥈','🥉'][i]||(i+1)+'.'} ${esc(r[0])} <span class="coin">${r[1]}</span></div>`).join('')||'هنوز کسی برنده نشده'};rl(1);
+ $('#lbt').onclick=e=>{const d=+e.target.dataset.d;if(!d)return;[...$('#lbt').children].forEach(b=>b.classList.toggle('on',b==e.target));rl(d)};
+ const rs=()=>{const w=me.tw||0,bt=(a,k,cur)=>a.map((x,i)=>`<button class="g${cur==i?' on':''}" data-${k}="${i}"${w<x.w?' disabled':''}>${x.n}${w<x.w?' 🔒'+x.w:''}</button>`).join('');$('#sks').innerHTML='تعداد بردهای شما: '+w+' (با برد بیشتر، ظاهر جدید باز می‌شود)<div class="row">توپ: '+bt(SK,'b',me.bs||0)+'</div><div class="row">لیوان: '+bt(CS,'c',me.cs||0)+'</div>'};rs();
+ $('#sks').onclick=e=>{const b=e.target.dataset.b,c=e.target.dataset.c,w=me.tw||0;if(b!=null&&w>=SK[b].w)me.bs=+b;if(c!=null&&w>=CS[c].w)me.cs=+c;save();rs()};
+ $('#capb').onclick=()=>{me.cap=Math.max(0,Math.floor(+$('#cap').value)||0);save();$('#capm').textContent=me.cap?'سقف فعلی: '+me.cap+' سکه در روز':'سقف حذف شد'}}
+let AD=null;
+const BX=()=>SET.box||(SET.box={lost:0,gift:0,ll:[],gl:[]}),lt=n=>{const l=DM[n].l;return l.length?l[l.length-1].t:0};
+function boxAdd(g){const h=g.pl.filter(p=>p.h&&p.rdy),a=h.length*g.bt;if(!a)return;const b=BX();b.lost+=a;b.ll.push({t:Date.now(),a,g:g.id,n:h.map(p=>p.n).join('، ')});if(b.ll.length>100)b.ll.shift();save()}
+function dmPut(n,f,m){const th=DM[n]||(DM[n]={l:[],ua:0,uu:0});th.l.push({f,m,t:Date.now()});if(th.l.length>200)th.l.shift();if(f=='a')th.uu++;else th.ua++;save()}
+function fl(t,ok){const w=$('#cw');if(!w)return;const d=document.createElement('div');d.className='fl';d.textContent=t;d.style.color=ok?'#2ee59d':'#ff6b6b';w.appendChild(d);setTimeout(()=>d.remove(),1700)}
+const PP=()=>[['✉️ مدیر','<div id="dml" class="dmb"></div><div class="row"><input id="dmi" maxlength="300" placeholder="پیام به مدیر..."><button id="dms">ارسال</button></div><h3>🪙 درخواست سکه از مدیر</h3><div class="row"><input id="cra" type="number" min="10" max="5000" value="100"><button class="g" id="crb">درخواست</button></div><div class="mu" id="crm"></div>'],['🐷 قلک','<h3>🐷 قلک هدیه</h3><div class="mu">هر مقدار سکه که بخواهید می‌توانید به قلک هدیه بدهید؛ این سکه‌ها به مدیر می‌رسد.</div><div class="row"><input id="pga" type="number" min="1" value="10"><button id="pgb">هدیه به قلک</button></div><div class="mu" id="pgm"></div>']];
+const IH=()=>'<div class="mu">نوع مسابقه را انتخاب کنید و لینک دعوت را برای دوستان بفرستید.</div><div class="seg" id="isz"><button data-n="2">۲ نفره</button><button class="on" data-n="5">۵ نفره</button><button data-n="10">۱۰ نفره</button></div><button id="ibt" style="width:100%;margin-top:6px">ساخت لینک دعوت</button><input id="ilk" dir="ltr" readonly placeholder="لینک اینجا ساخته می‌شود" style="width:100%;margin-top:6px"><div class="row"><button class="g" id="icp">کپی</button><button class="g" id="ish">ارسال</button></div><div class="mu" id="im"></div>';
+const DTH='<div id="dtl"></div><div id="dtc" style="display:none"><div class="row"><button class="g" id="dtb">⬅️</button><b id="dth"></b></div><div id="dml" class="dmb"></div><div class="row"><input id="dmi" maxlength="300" placeholder="پاسخ..."><button id="dms">ارسال</button></div></div>';
+const BXH='<div id="bxs"></div><button class="r" id="bxr" style="margin-top:8px">صفر کردن صندوق‌ها</button><div class="mu">این صندوق‌ها فقط برای مدیر اصلی نمایش داده می‌شود.</div>';
+function pInit(){const sd=()=>{const v=$('#dmi').value.trim();if(!v)return;$('#dmi').value='';dmPut(me.n,'u',v)};$('#dms').onclick=sd;$('#dmi').onkeydown=e=>e.key=='Enter'&&sd();
+ $('#crb').onclick=()=>{const m=t=>$('#crm').textContent=t,a=Math.min(5000,Math.max(10,Math.floor(+$('#cra').value)||0));if(CR.some(r=>r.n==me.n&&r.st=='p'))return m('درخواست قبلی شما هنوز بررسی نشده');CR.push({id:Date.now(),n:me.n,a,st:'p'});dmPut(me.n,'u','🪙 درخواست '+a+' سکه');m('✅ درخواست برای مدیر ارسال شد')};
+ $('#pgb').onclick=()=>{const m=t=>$('#pgm').textContent=t,a=Math.floor(+$('#pga').value)||0;if(a<1)return m('مقدار درست نیست');if(me.coins<a)return m('سکه کافی ندارید');me.coins-=a;const b=BX();b.gift+=a;b.gl.push({t:Date.now(),n:me.n,a});if(b.gl.length>100)b.gl.shift();save();m('🙏 ممنون! '+a+' سکه به قلک هدیه رفت')}}
+function aInit(){const sd=()=>{const v=$('#dmi').value.trim();if(!v||!AD)return;$('#dmi').value='';dmPut(AD,'a',v)};$('#dms').onclick=sd;$('#dmi').onkeydown=e=>e.key=='Enter'&&sd();
+ $('#dtl').onclick=e=>{const n=e.target.dataset.dm;if(n)AD=n};$('#dtb').onclick=()=>{AD=null};
+ $('#cr').onpointerdown=e=>{const a=e.target.dataset.ca,r=CR.find(x=>x.id==e.target.dataset.ci);if(!a||!r||r.st!='p')return;r.st=a;if(a=='ok'&&USERS[r.n])USERS[r.n].coins+=r.a;dmPut(r.n,'a',a=='ok'?'✅ درخواست '+r.a+' سکه‌ی شما تایید شد':'❌ درخواست سکه‌ی شما رد شد');save()};
+ $('#bxr').onclick=()=>{if(confirm('صندوق‌ها صفر شود؟')){SET.box=null;save()}}}
+function iInit(){let sz=5;const b=$('#isz');b.onclick=e=>{const n=+e.target.dataset.n;if(!n)return;sz=n;[...b.children].forEach(x=>x.classList.toggle('on',x==e.target))};
+ $('#ibt').onclick=()=>{const c=Array.from({length:6},()=>'abcdefghjkmnpqrstuvwxyz23456789'[ri(31)]).join('');$('#ilk').value=location.href.split(/[?#]/)[0]+'?room='+c+'&n='+sz};
+ $('#icp').onclick=async()=>{const v=$('#ilk').value;if(!v)return;try{await navigator.clipboard.writeText(v)}catch(e){$('#ilk').select();document.execCommand('copy')}$('#im').textContent='✅ کپی شد'};
+ $('#ish').onclick=()=>{const v=$('#ilk').value;if(!v)return;if(navigator.share)navigator.share({title:'دعوت به لیوان و توپ',text:'بیا با هم بازی کنیم!',url:v}).catch(()=>{});else $('#icp').click()}}
+function dmUi(){if(!me||me.sub)return;const op=$('#dw')&&$('#dw').classList.contains('open')&&$('#dml')&&$('#dml').closest('.tp.on'),mh=(n,l)=>l.slice(-60).map(x=>`<div class="m${x.f=='a'?' ad':''}"><b>${x.f=='a'?'مدیر':esc(n)}:</b> ${esc(x.m)}</div>`).join('')||'<div class="mu">پیامی نیست</div>',dp=(e,h)=>{if(e&&e._h!==h){put(e,h);e.scrollTop=1e9}};let tot=0;
+ if(me.admin){const ls=Object.keys(DM).sort((a,b)=>lt(b)-lt(a));tot=ls.reduce((a,n)=>a+(DM[n].ua||0),0);
+  put($('#dtl'),ls.map(n=>`<div class="row"><button class="g" style="flex:1" data-dm="${esc(n)}">👤 ${esc(n)}${DM[n].ua?' 🔴 '+DM[n].ua:''}</button></div>`).join('')||'<div class="mu">هنوز پیامی نیامده</div>');
+  const dc=$('#dtc'),op2=AD&&DM[AD];if(dc){dc.style.display=op2?'':'none';$('#dtl').style.display=op2?'none':'';if(op2){$('#dth').textContent=AD;dp($('#dml'),mh(AD,DM[AD].l));if(op&&DM[AD].ua){DM[AD].ua=0;save()}}}
+  put($('#cr'),CR.filter(r=>r.st=='p').map(r=>`<div class="row"><span>${esc(r.n)}: <b class="coin">${r.a}</b> سکه</span><button data-ca="ok" data-ci="${r.id}">تأیید</button><button class="r" data-ca="no" data-ci="${r.id}">رد</button></div>`).join('')||'<div class="mu">درخواستی نیست</div>');
+  const b=BX(),tm=t=>new Date(t).toLocaleTimeString('fa-IR');put($('#bxs'),`<h3>📦 صندوق باخت‌ها: <span class="coin">${b.lost}</span></h3>`+(b.ll.slice(-8).reverse().map(x=>`<div class="mu">بازی #${x.g} · ${esc(x.n)} · ${x.a} سکه · ${tm(x.t)}</div>`).join('')||'<div class="mu">خالی</div>')+`<h3>🐷 قلک هدیه: <span class="coin">${b.gift}</span></h3>`+(b.gl.slice(-8).reverse().map(x=>`<div class="mu">${esc(x.n)} · ${x.a} سکه · ${tm(x.t)}</div>`).join('')||'<div class="mu">خالی</div>'))}
+ else{const th=DM[me.n];tot=th?th.uu||0:0;dp($('#dml'),mh(me.n,th?th.l:[]));if(op&&th&&th.uu){th.uu=0;save()}}
+ const t='✉️ '+(me.admin?'پیام‌ها':'مدیر')+(tot?' ('+tot+')':'');document.querySelectorAll('.tb button').forEach(b=>{if(b.textContent.startsWith('✉️')&&b.textContent!=t)b.textContent=t});const mn=$('#mn');if(mn){const q='☰'+(tot?' •':'');if(mn.textContent!=q)mn.textContent=q}}
+/* ---------- بازی و فیزیک (نتیجه فقط از فیزیک و شانس) ---------- */
+function mk(size,humans){const names=[...humans];while(names.length<size)names.push(BOT[ri(BOT.length)]+ri(90));
+ const K=size==1?5:10,md=modeOf(size),g={id:++GID,size,k:K,m:md.mult,bt:md.bet,gp:gapOf(md.mult),pl:names.map(n=>({n,h:humans.includes(n),rdy:!humans.includes(n),cup:humans.includes(n)?null:ri(K)})),chat:[],ph:'bet',t:Date.now(),last:Date.now(),acc:0,nc:0,seed:u32(),win:[]};g.sup=pk(g);g.gold=ri(g.k);games.push(g);return g}
+function startDrop(g){g.rd=RNG(g.seed);g.b={x:W/2+(g.rd()-.5)*30,y:30,vx:(g.rd()-.5)*1.5,vy:0};g.c=ri(5);g.ph='drop';g.t=Date.now();g.n=0;g.sx=null;if(g===watch)SND.d()}
+function step(g){const b=g.b,ev=[];b.vy+=.05;b.x+=b.vx;b.y+=b.vy;b.vx*=.996;
+ if(b.x<8){b.x=8;b.vx=Math.abs(b.vx)}if(b.x>W-8){b.x=W-8;b.vx=-Math.abs(b.vx)}
+ for(let pi=0;pi<PEG.length;pi++){const p=PEG[pi],dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);if(d<12.5&&d>0){const nx=dx/d,ny=dy/d,dp=b.vx*nx+b.vy*ny;
+  if(dp<0){b.vx-=1.55*dp*nx;b.vy-=1.55*dp*ny;if(g.sup&&g.sup.has(pi)&&ny<-.2){b.vx=(g.rd()-.5)*3;b.vy=-(3.8+g.rd()*2);b.up=1;ev.push('s')}else if(p.s){b.vx+=nx*3+(g.rd()-.5)*2;b.vy+=ny*2.2;ev.push('s')}else{b.vx*=.72;b.vy*=.72;b.vx+=(g.rd()-.5)*.6;ev.push('m')}}
+  b.x=p.x+nx*12.5;b.y=p.y+ny*12.5}}
+ if(g.n%60==0){if(g.sx!=null&&Math.hypot(b.x-g.sx,b.y-g.sy)<5){b.vx+=(g.rd()<.5?-1:1)*(1.5+g.rd());b.vy+=1.2}g.sx=b.x;g.sy=b.y}
+ const sp=Math.hypot(b.vx,b.vy),lm=b.vy<0?8.5:4.5;if(sp>lm){b.vx*=lm/sp;b.vy*=lm/sp}
+ if(b.up&&b.y<=22){g.dead=true;g.land=-1;g.win=[];boxAdd(g);g.ph='res';g.t=Date.now();ev.push('c');g.chat.push({n:'سیستم',m:'💥 توپ به میخ‌های سقف خورد و نابود شد؛ برنده‌ای نبود'});g.pl.forEach(p=>{p.gain=0;if(p.h&&p.rdy&&me&&p.n==me.n){me.sk=0;fl('-'+g.bt,0);save()}if(p.h&&p.rdy)g.chat.push({n:'سیستم',m:p.n+': این دور باختید'})});return ev}
+ if(!b.up&&b.y<14){b.y=14;b.vy=Math.abs(b.vy)*.5}
+ if(b.y>=H-24||++g.n>40000){b.y=H-24;const sw=W/g.k,i=Math.min(g.k-1,Math.max(0,Math.floor(b.x/sw)));g.land=i;g.ph='res';g.t=Date.now();ev.push('c');
+  g.win=g.pl.filter(p=>p.rdy&&p.cup==g.land);if(g.win.length){ev.push('w');if(g===watch)burst()}else boxAdd(g);g.chat.push({n:'سیستم',m:g.land<0?'توپ بین لیوان‌ها افتاد؛ برنده‌ای نبود':'توپ در لیوان '+(g.land+1)+' افتاد. '+(g.win.length?'برندگان: '+g.win.map(p=>p.n).join('، '):'برنده‌ای نبود')});
+  g.pl.forEach(p=>{p.gain=p.rdy&&p.cup==g.land?Math.round(g.bt*g.m*(g.land==g.gold?2:1)):0;if(p.h&&p.rdy){g.chat.push({n:'سیستم',m:p.n+': '+(p.gain?'🏆 برنده شدید +'+p.gain:'این دور باختید')});if(p.n==(me&&me.n)){if(p.gain){me.coins+=p.gain;me.tw=(me.tw||0)+1;(me.ws=me.ws||[]).push({t:Date.now(),a:p.gain});if(me.ws.length>300)me.ws.shift();me.sk=(me.sk||0)+1;if(me.sk%3==0){const bn=g.bt*3;me.coins+=bn;g.chat.push({n:'سیستم',m:'🔥 '+me.sk+' برد پشت‌سرهم! بونوس +'+bn})}}else me.sk=0;fl(p.gain?'+'+p.gain:'-'+g.bt,!!p.gain);save()}}})}
+ return ev}
+function frame(){requestAnimationFrame(frame);const n=Date.now();
+ for(const g of games){
+  if(g.ph=='bet'&&g.pl.every(p=>!p.h||p.rdy)&&g.pl.every(p=>p.cup!=null)&&n-g.t>(g.pl.some(p=>p.h)?600:8000))startDrop(g);
+  else if(g.ph=='drop'){g.acc+=Math.min(n-g.last,50)*(g.b&&g.b.y>CT-50?.45:1);while(g.acc>=8&&g.ph=='drop'){g.acc-=8;const ev=step(g);if(g===watch)ev.forEach(e=>SND[e]())}}
+  else if(g.ph=='res'&&n-g.t>5000){g.seed=u32();g.sup=pk(g);g.gold=ri(g.k);g.dead=false;g.ph='bet';g.t=n;g.pl.forEach(p=>{p.rdy=!p.h;p.gain=0;if(!p.h){p.cup=ri(g.k)}})}
+  g.last=n;if(n>g.nc){g.nc=n+4000+ri(9000);const b=g.pl.filter(p=>!p.h);if(b.length&&g.chat.length<80)g.chat.push({n:b[ri(b.length)].n,m:PH[ri(PH.length)]})}}
+ if(watch){fit();draw(watch)}ui(n);reqUi()}
+
+/* ---------- رسم ---------- */
+function ball(x,px,py,r,c){x.save();x.shadowColor='#fff';x.shadowBlur=10;const q=x.createRadialGradient(px-r/3,py-r/3,1,px,py,r);const sk=SK[(me&&me.bs)||0];q.addColorStop(0,sk.a);q.addColorStop(1,sk.b);x.fillStyle=q;x.beginPath();x.arc(px,py,r,0,7);x.fill();x.shadowBlur=0;x.translate(px,py);x.rotate((px+py)*.07);x.beginPath();x.arc(0,0,r,0,7);x.clip();x.fillStyle=sk.p;x.strokeStyle='#666';x.lineWidth=.8;
+ const pn=(cx,cy,s,o)=>{x.beginPath();for(let i=0;i<5;i++){const a=i*1.2566+o;x.lineTo(cx+Math.cos(a)*s,cy+Math.sin(a)*s)}x.closePath();x.fill()};pn(0,0,r*.4,-1.5708);
+ for(let i=0;i<5;i++){const a=i*1.2566-1.5708;x.beginPath();x.moveTo(Math.cos(a)*r*.4,Math.sin(a)*r*.4);x.lineTo(Math.cos(a)*r*.75,Math.sin(a)*r*.75);x.stroke();pn(Math.cos(a+.6283)*r*1.02,Math.sin(a+.6283)*r*1.02,r*.38,a+.6283+1.5708)}
+ x.restore();x.strokeStyle='#888';x.lineWidth=1;x.beginPath();x.arc(px,py,r,0,7);x.stroke()}
+function draw(g){const c=$('#cv');if(!c)return;const x=c.getContext('2d');x.setTransform(2,0,0,2,0,0);
+ let q=x.createLinearGradient(0,0,0,H);q.addColorStop(0,'#2d1b78');q.addColorStop(.6,'#150e3d');q.addColorStop(1,'#070418');x.fillStyle=q;x.fillRect(0,0,W,H);x.fillStyle='#e63946';x.beginPath();for(let i=0;i<W/18;i++){x.moveTo(i*18,0);x.lineTo(i*18+9,14);x.lineTo(i*18+18,0)}x.fill();
+ const nm=hl||(me&&me.n),mp=g.pl.find(p=>p.n==nm);
+ x.shadowBlur=8;for(const p of PEG){const su=g.sup&&g.sup.has(PEG.indexOf(p)),cl=su?'#ff3b3b':p.s?'#2ecc71':'#e0b040';x.shadowColor=cl;x.fillStyle=cl;x.beginPath();x.arc(p.x,p.y,p.s||su?6:4.5,0,7);x.fill();if(p.s||su){x.strokeStyle=su?'#ffb3b3':'#b9ffd4';x.lineWidth=1.5;x.beginPath();x.arc(p.x,p.y,8.5,0,7);x.stroke()}}x.shadowBlur=0;
+ x.fillStyle='#ffffff22';x.fillRect(0,H-8,W,8);const sw=W/g.k,cw=sw-4,ins=Math.min(3,cw/6),cs=CS[(me&&me.cs)||0];
+ for(let i=0;i<g.k;i++){const l=i*sw+(sw-cw)/2,r=l+cw,w=g.ph=='res'&&i==g.land,m=mp&&mp.cup==i,mx=l+cw/2;const go=i==g.gold;x.fillStyle=w?COL[g.c]:m?'#7c4dff88':go?'#ffc30055':cs.f;x.strokeStyle=w?'#fff':m?'#c9b8ff':go?'#ffc300':cs.s;x.lineWidth=2;x.beginPath();x.moveTo(l,CT);x.lineTo(l+ins,H-8);x.lineTo(r-ins,H-8);x.lineTo(r,CT);x.fill();x.stroke();x.fillStyle='#fff';x.font='bold 13px Tahoma';x.textAlign='center';x.fillText(i+1,mx,H-14);x.font='10px Tahoma';x.fillStyle='#ffe08a';x.fillText('×'+(go?g.m*2:g.m),mx,CT+16);if(go){x.font='12px Tahoma';x.fillText('🔥',mx,CT-4)}}
+ if(g.ph=='bet')ball(x,W/2,26,9,Math.floor(Date.now()/150)%5);else if(g.dead){x.font='28px Tahoma';x.textAlign='center';x.fillText('💥',g.b.x,g.b.y+10)}else ball(x,g.b.x,g.b.y,8,g.c);CF.forEach(q=>{q.x+=q.vx;q.y+=q.vy;q.vy+=.2;q.l--;x.fillStyle=q.c;x.fillRect(q.x,q.y,5,3)});CF=CF.filter(q=>q.l>0)}
+
+/* ---------- رابط ---------- */
+const topBar=()=>`<b>${esc(me.n)}</b>${me.admin?'<span class="coin">'+(me.sub?'🛡️ مدیر محدود':'👑 مدیر')+'</span>':'<span class="coin">🪙 <span id="cn">'+me.coins+'</span></span><span class="coin" id="skb"></span>'}<span class="sp"></span>${!me.admin&&watch?'<button class="g" id="bk">⬅️</button>':''}<button class="g" id="mn">☰</button><button class="g" id="mu">🔊</button><button class="g" id="ex">خروج</button>`;
+function bindTop(){if($('#bk'))$('#bk').onclick=back;if($('#mn'))$('#mn').onclick=()=>openDr();$('#mu').onclick=()=>{mute=!mute;$('#mu').textContent=mute?'🔇':'🔊'};$('#ex').onclick=()=>{clearInterval(Q&&Q.i);Q=null;try{localStorage.removeItem('plk2s')}catch(e){}leave();login()}}
+function leave(){if(watch&&me&&!me.admin){const p=watch.pl.find(p=>p.h&&p.n==me.n);if(p)p.h=false}watch=null;hl=null}
+function mkDr(p){const d=document.createElement('div');d.className='dw';d.id='dw';d.innerHTML=`<div class="scr" id="scr"></div><div class="dr"><div class="dh"><div class="tb">${p.map((x,i)=>`<button class="g" data-t="${i}">${x[0]}</button>`).join('')}</div><button class="g" id="dx">✕</button></div><div class="dbd">${p.map((x,i)=>`<div class="tp" id="tp${i}">${x[1]}</div>`).join('')}</div></div>`;$('#app').appendChild(d);d.onclick=e=>{const t=e.target.dataset.t;if(t!=null)tab(+t);else if(e.target.id=='scr'||e.target.id=='dx')back()};tab(0)}
+function tab(i){document.querySelectorAll('.tp').forEach((x,j)=>x.classList.toggle('on',j==i));document.querySelectorAll('.tb button').forEach((x,j)=>x.classList.toggle('on',j==i))}
+function openDr(i){const d=$('#dw');if(!d)return;if(i!=null)tab(i);if(!d.classList.contains('open')){d.classList.add('open');try{history.pushState({d:1},'')}catch(e){}}}
+function closeDr(){const d=$('#dw');d&&d.classList.remove('open')}
+function fit(){const w=$('#cw'),c=$('#cv');if(!w||!c)return;const k=Math.min(w.clientWidth/360,w.clientHeight/440);if(k>0){const a=Math.floor(360*k)+'px';if(c.style.width!=a){c.style.width=a;c.style.height=Math.floor(440*k)+'px'}}}
+function shell(panes,bar){const ch=`<div class="c"><h3>💬 چت این بازی</h3><div id="chat"></div><div class="row"><input id="cm" maxlength="120" placeholder="پیام..."><button id="cs">ارسال</button></div><div class="row" id="sk">${STK.map(s=>`<button class="g sk">${s}</button>`).join('')}${me.admin?'':'<input id="ga" type="number" value="100" min="10" max="500" style="width:70px"><button class="g" id="gq">🎁 درخواست سکه</button>'}</div></div>`;
+ const a=$('#app');a.className='';a.innerHTML=`<div class="top">${topBar()}</div><div class="stage"><div id="cw"><canvas id="cv" width="720" height="880"></canvas></div><div class="msg" id="st"></div><div class="mu" id="jm"></div><div class="bar">${bar}</div></div>`;
+ mkDr([...panes,['👥 بازیکنان','<div class="c" id="pl"></div>'],['💬 چت',ch],...(me.admin?[]:PP())]);bindTop();if(!me.admin)pInit();$('.bar').onclick=e=>{const o=e.target.dataset.o;if(o!=null)openDr(+o)};
+ const send=()=>{const v=$('#cm').value.trim();if(!v||!watch)return;$('#cm').value='';watch.chat.push({n:me.n,m:v,a:me.admin})};$('#cs').onclick=send;$('#chat').onpointerdown=gv;$('#sk').onclick=e=>{const b=e.target.closest('button');if(!b||!watch)return;if(b.id=='gq')return gift();watch.chat.push({n:me.n,m:b.textContent,s:1,a:me.admin})};$('#cm').onkeydown=e=>e.key=='Enter'&&send();lk=''}
+
+function login(){me=null;let role='u';$('#app').className='';$('#app').innerHTML=`<div class="bgf">${COL.map((c,i)=>`<i style="--c:${c};left:${6+i*20}%;--s:${26+i*8}px;animation-delay:${-i*3.2}s"></i>`).join('')}</div><div class="auth"><div class="c lg"><div class="logo">🎯</div><h1>لیوان و توپ</h1><div class="mu" style="text-align:center">نسخه آزمایشی · امتیازها مجازی‌اند · بازی چندنفره هنوز به سرور متصل نیست</div>
+ <div class="seg" id="sg"><button class="on" data-v="u">🎮 بازیکن</button></div>
+ <input id="nm" dir="ltr" placeholder="Telegram username (بدون @)" autocapitalize="off" autocomplete="off"><input id="pw" type="password" placeholder="رمز عبور"><div class="row"><button id="go" style="flex:1">ورود</button><button class="g" id="rg" style="flex:1">ثبت‌نام</button></div><div id="er" class="mu"></div><div class="mu" id="hn" style="text-align:center">بازیکن جدید؟ ثبت‌نام کنید و بعد وارد شوید.</div></div></div>`;
+ $('#sg').onclick=e=>{const v=e.target.dataset.v;if(!v)return;role=v;[...$('#sg').children].forEach(b=>b.classList.toggle('on',b==e.target));$('#cd').style.display=v=='a'?'':'none';$('#hn').textContent=v=='a'?'اولین بار؟ نام کاربری، رمز دلخواه و کد مدیر اصلی را وارد کنید و «ورود» بزنید. مدیر محدود را مدیر اصلی می‌سازد.':'بازیکن جدید؟ ثبت‌نام کنید و بعد وارد شوید.'};
+ const go=async reg=>{const er=t=>$('#er').textContent=t;try{au();const n=$('#nm').value.trim().replace(/^@/,'').toLowerCase(),p=fa($('#pw').value.trim()),cd=fa($('#cd').value.trim()),adm=role=='a';
+  if(!(adm?/^[a-z][a-z0-9_]{2,31}$/:TG).test(n))return er(adm?'نام کاربری: ۳ تا ۳۲ حرف انگلیسی، عدد یا _':'نام کاربری تلگرام درست نیست (۵ تا ۳۲ حرف انگلیسی، عدد یا _)');if(p.length<4)return er('رمز حداقل ۴ کاراکتر باشد');
+  const h=await hs(n+':'+p),u=USERS[n];
+  if(reg){if(u)return er('این آیدی تلگرام قبلاً ثبت شده؛ هر آیدی فقط یک حساب دارد. اگر حساب شماست «ورود» بزنید');
+   if(adm){if(Object.values(USERS).some(x=>x.role=='owner'))return er('مدیر اصلی قبلاً ساخته شده. با همان حساب وارد شوید.');if(cd!='admin123')return er('کد مدیر اصلی درست نیست');USERS[n]={n,ph:h,role:'owner',coins:0}}
+   else USERS[n]={n,ph:h,role:'user',coins:100,st:'p'};save();return er(adm?'✅ ثبت‌نام انجام شد. حالا «ورود» بزنید.':'✅ ثبت‌نام انجام شد؛ بعد از تایید مدیر می‌توانید وارد شوید.')}
+  if(adm&&cd=='admin123'&&!Object.values(USERS).some(x=>x.role=='owner')){if(u&&u.ph!=h)return er('رمز اشتباه است');if(!u)USERS[n]={n,ph:h,role:'owner',coins:0};else{u.role='owner';u.coins=0}save();return go(0)}
+  if(!u)return er('این نام ثبت‌نام نشده است');if(u.ph!=h)return er('رمز اشتباه است');if(adm!=(u.role!='user'))return er(adm?'این حساب مدیر نیست':'این حساب مدیر است؛ دکمه‌ی «مدیر» را بزنید');
+  if(u.role=='user'&&u.st=='p')return er('حساب شما هنوز توسط مدیر تایید نشده است');if(u.role=='user'&&u.st=='no')return er('ثبت‌نام شما توسط مدیر رد شده است');
+  me=u;me.admin=u.role!='user';me.sub=u.role=='sub';try{localStorage.setItem('plk2s',n)}catch(e){}me.admin?vAdmin():vLobby()}catch(e){er('خطا: '+(e.message||e))}};
+ $('#go').onclick=()=>go(0);$('#rg').onclick=()=>go(1)}
+function vLobby(){let size=5;const a=$('#app');a.className='';a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><h3>🎮 انتخاب بازی</h3><div class="seg" id="sz">${[1,2,5,10].map(n=>`<button data-n="${n}"${n==5?' class="on"':''}>${n==1?'تک‌نفره':n+' نفره'}</button>`).join('')}</div><div class="msg" id="mi" style="max-width:none"></div><button id="fd">✅ تایید و ورود به بازی</button><div class="msg" id="qs"></div><div class="mu" style="text-align:center">جدول برترین‌ها، ظاهر، سقف شرط و قوانین در منوی ☰</div></div></div>`;
+ mkDr([['🏆 برترین‌ها','<div class="seg" id="lbt"><button class="on" data-d="1">امروز</button><button data-d="7">این هفته</button></div><div id="lbl" class="mu"></div>'],['🎨 ظاهر','<div id="sks" class="mu"></div>'],['🛡️ سقف شرط',`<div class="mu">حداکثر سکه‌ای که در یک روز شرط می‌بندید (۰ = بدون سقف).</div><div class="row"><input id="cap" type="number" min="0" placeholder="۰ = بدون سقف" value="${me.cap||''}"><button class="g" id="capb">ثبت</button></div><div class="mu" id="capm">${me.cap?'سقف فعلی: '+me.cap+' سکه در روز':''}</div>`],['ℹ️ قوانین','<div class="mu">ضریب و سکه‌ی شرط هر نوع بازی از قبل مشخص است و با تایید شما وارد بازی می‌شوید.</div><div class="mu">سه فنر قرمز پایین صفحه توپ را به بالا پرتاب می‌کنند؛ اگر توپ به میخ‌های سقف بخورد نابود می‌شود و کسی برنده نیست.</div><div class="mu">🔥 لیوان طلایی هر دور جایزه‌ی دو برابر دارد.</div><div class="mu">سکه‌ها فقط برای سرگرمی داخل بازی‌اند و ارزش نقدی ندارند؛ قابل برداشت یا تبدیل به پول نیستند.</div>'],...PP(),['🔗 دعوت',IH()]]);bindTop();lbInit();pInit();iInit();
+ const sh=()=>{const m=modeOf(size);$('#mi').innerHTML=(size==1?'تک‌نفره · ۵ لیوان':size+' نفره · ۱۰ لیوان')+'<br>شرط: <b class="coin">'+m.bet+'</b> سکه · ضریب: <b class="coin">×'+m.mult+'</b> · جایزه: <b class="coin">'+Math.round(m.bet*m.mult)+'</b> سکه<br>فنرهای قوی: ۳'};sh();if(PEND){size=PEND.n;[...$('#sz').children].forEach(b=>b.classList.toggle('on',+b.dataset.n==size));sh();$('#qs').textContent='🔗 دعوت به مسابقه‌ی '+size+' نفره (اتاق '+PEND.room+') — «تایید و ورود» را بزنید'}
+ $('#sz').onclick=e=>{const n=+e.target.dataset.n;if(!n||Q)return;size=n;[...$('#sz').children].forEach(b=>b.classList.toggle('on',b==e.target));sh()};
+ $('#fd').onclick=()=>{if(Q){clearInterval(Q.i);Q=null;$('#fd').textContent='✅ تایید و ورود به بازی';return $('#qs').textContent=''}
+  const m=modeOf(size);if(me.coins<m.bet)return $('#qs').textContent='سکه کافی ندارید. این نسخه فقط امتیاز نمایشی دارد؛ برای ادامه از مدیر دمو امتیاز بگیرید.';
+  if(size==1){watch=mk(1,[me.n]);return vGame()}
+  Q={n:1};$('#fd').textContent='لغو جستجو';$('#qs').textContent='1 از '+size+' نفر پیدا شد...';
+  Q.i=setInterval(()=>{Q.n++;$('#qs').textContent=Q.n+' از '+size+' نفر پیدا شد...';if(Q.n>=size){clearInterval(Q.i);Q=null;watch=mk(size,[me.n]);if(PEND&&PEND.n==size)watch.room=PEND.room;vGame()}},900)}}
+function vGame(){const g=watch;try{history.pushState({d:1},'')}catch(e){}shell([['🥛 بازی',`<div class="c"><h3>🎯 شرایط این بازی</h3><div class="mu">شرط: <b class="coin">${g.bt}</b> سکه · ضریب: <b class="coin">×${g.m}</b> · جایزه: <b class="coin">${Math.round(g.bt*g.m)}</b> سکه<br>${g.k} لیوان · فنرهای قوی: ${supN(g.m)}<br>🔥 لیوان طلایی هر دور: جایزه دو برابر${g.room?'<br>🔗 اتاق دعوت: '+esc(g.room):''}</div><h3 style="margin-top:8px">🥛 لیوان خود را انتخاب کنید</h3><div class="mu">روی لیوان در صفحه بزنید · انتخاب شما: <b id="scp">—</b></div><div class="cg" id="cg">${Array.from({length:g.k},(_,i)=>`<button data-c="${i}">${i+1}</button>`).join('')}</div><div class="mu">بازی وقتی شروع می‌شود که همه‌ی بازیکنان لیوان‌شان را انتخاب و استارت کنند.</div><div class="row"><button class="r" id="lv">خروج از بازی</button></div></div>`]],`<button id="jn">▶️ استارت</button><button class="g" data-o="0">🥛</button><button class="g" data-o="1">👥</button><button class="g" data-o="2">💬</button>`);
+ const ok=()=>{const p=mp();return p&&watch.ph=='bet'&&!p.rdy?p:null};
+ $('#lv').onclick=()=>{leave();vLobby()};$('#cg').onclick=e=>{const b=e.target.closest('[data-c]'),p=ok();if(b&&p)p.cup=+b.dataset.c};
+ $('#jn').onclick=()=>{const p=ok(),m=t=>$('#jm').textContent=t;if(!p)return;if(p.cup==null)return m('لیوان را انتخاب کنید');if(me.coins<g.bt)return m('سکه کافی ندارید؛ این نسخه فقط امتیاز نمایشی دارد؛ برای ادامه از مدیر دمو امتیاز بگیرید.');const d=new Date().toDateString();if(me.spd!=d){me.spd=d;me.sp=0}if(me.cap&&me.sp+g.bt>me.cap)return m('به سقف شرط روزانه‌ی خود رسیده‌اید');me.sp+=g.bt;me.coins-=g.bt;p.rdy=true;save();m('')};
+ $('#cv').onpointerdown=e=>{const p=ok(),r=e.target.getBoundingClientRect();if(!p||(e.clientY-r.top)/r.height*H<CT-30)return;p.cup=Math.min(g.k-1,Math.max(0,Math.floor((e.clientX-r.left)/r.width*g.k)))}}
+const mp=()=>watch&&me&&watch.pl.find(p=>p.h&&p.n==me.n);
+function vAdmin(){const OW=[['⚙️ تنظیمات',`<h3>⚙️ تنظیمات امتیاز نمایشی</h3><div class="mu">این نسخه آزمایشی است و هیچ پرداخت یا خرید امتیازی ندارد.</div><h3 style="margin-top:10px">🎯 ضریب و شرط هر نوع بازی</h3>${[1,2,5,10].map(n=>{const m=modeOf(n);return `<div class="row"><span class="mu">${n==1?'تک‌نفره':n+' نفره'}</span><input id="mb${n}" type="number" min="1" value="${m.bet}" title="سکه‌ی شرط"><input id="mm${n}" type="number" min="1.1" step="0.1" value="${m.mult}" title="ضریب"></div>`}).join('')}<div class="mu">ستون اول: سکه‌ی شرط · ستون دوم: ضریب. جایزه‌ی هر برد = شرط × ضریب.</div><button id="ss">ذخیره</button><div id="sm" class="mu"></div>`],['📥 درخواست‌ها',`<div class="mu">در این نسخه آزمایشی پرداخت و درخواست خرید غیرفعال است.</div>`],['👥 کاربران',`<h3 style="margin-top:10px">👥 کاربران</h3><div class="row"><input id="un" dir="ltr" placeholder="آیدی تلگرام"><input id="up" placeholder="رمز"><input id="uc" type="number" min="0" placeholder="سکه" style="width:80px"></div><button id="ub">➕ افزودن کاربر</button><div id="um" class="mu"></div><div id="ul"></div>`],['🛡️ مدیران',`<h3 style="margin-top:10px">🛡️ مدیرهای محدود (فقط تماشا و چت)</h3><div class="row"><input id="an" dir="ltr" placeholder="نام کاربری تلگرام"><input id="ap" placeholder="رمز"></div><button id="ab">افزودن مدیر محدود</button><div id="sl"></div>`],['✉️ پیام‌ها',DTH],['💰 صندوق‌ها',BXH]],GM=['🟢 بازی‌ها',`<div class="row"><input id="fs" placeholder="جستجوی شماره بازی یا نام کاربر"></div><div id="gl"></div>`],gi=me.sub?0:6,bar=`<button class="g" data-o="0">☰</button><button class="g" data-o="${gi}">🟢 بازی‌ها</button><button class="g" data-o="${gi+1}">👥</button><button class="g" data-o="${gi+2}">💬</button>`;shell(me.sub?[GM]:[...OW,GM],bar);
+ for(let i=0;i<12;i++){const g=mk([1,2,5,10][ri(4)],[]);g.t=Date.now()-ri(8000)}watch=games[0];if(!me.sub){adm2();aInit()}if(!me.sub){$('#ss').onclick=()=>{SET.modes={};[1,2,5,10].forEach(n=>{SET.modes[n]={bet:Math.max(1,Math.floor(+$('#mb'+n).value)||DEF[n].bet),mult:Math.max(1.1,+$('#mm'+n).value||DEF[n].mult)}});save();$('#sm').textContent='✅ ذخیره شد'};
+ $('#ub').onclick=async()=>{const n=$('#un').value.trim().replace(/^@/,'').toLowerCase(),p=fa($('#up').value.trim()),m=t=>$('#um').textContent=t;if(!TG.test(n))return m('آیدی تلگرام درست نیست');if(p.length<4)return m('رمز حداقل ۴ کاراکتر باشد');if(USERS[n])return m('این آیدی قبلاً ثبت شده');USERS[n]={n,ph:await hs(n+':'+p),role:'user',coins:Math.max(0,Math.floor(+$('#uc').value)||0),st:'ok'};save();$('#un').value=$('#up').value=$('#uc').value='';m('✅ کاربر اضافه شد')};
+ $('#ul').onpointerdown=e=>{const n=e.target.dataset.un,a=e.target.dataset.ua,u=USERS[n];if(!u||u.role!='user')return;if(a=='del'){if(confirm('کاربر '+n+' حذف شود؟'))delete USERS[n]}else u.st=a;save()}};
+ $('#fs').oninput=e=>{const v=e.target.value.trim();if(!v)return;const g=games.find(g=>'#'+g.id==v||g.id==+v||g.pl.some(p=>p.n.includes(v)));if(g){watch=g;hl=(g.pl.find(p=>p.n.includes(v))||{}).n||null}};
+ $('#gl').onpointerdown=e=>{const u=e.target.closest('[data-u]'),g=e.target.closest('[data-g]');if(!g)return;watch=games.find(x=>x.id==g.dataset.g);back();hl=u?u.dataset.u:null}}
+let lk='',lu=0;
+function ui(n){if(!watch||!$('#st'))return;const g=watch;
+ $('#st').innerHTML=g.ph=='bet'?'منتظر شرط و استارت بازیکنان ('+g.pl.filter(p=>p.rdy).length+' از '+g.pl.length+' آماده)':g.ph=='drop'?'🎬 توپ در حال افتادن...':g.dead?'💥 توپ به میخ‌های سقف خورد و نابود شد · برنده‌ای نبود':'توپ در لیوان '+(g.land+1)+' افتاد · '+(g.win.length?'🏆 '+g.win.map(p=>esc(p.n)).join('، '):'برنده‌ای نبود');
+ if(n-lu<300)return;lu=n;const cn=$('#cn');if(cn)cn.textContent=me.coins;
+ const p=mp();document.querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('on',!!p&&p.col==i));const jn=$('#jn');if(jn){jn.disabled=!(p&&g.ph=='bet'&&!p.rdy);jn.textContent=p&&p.rdy?'✅ آماده‌اید؛ منتظر بقیه':'▶️ استارت ('+g.bt+' سکه)'}const sc=$('#scp');if(sc)sc.textContent=p&&p.cup!=null?p.cup+1:'—';document.querySelectorAll('#cg button').forEach((d,i)=>d.classList.toggle('on',!!p&&p.cup==i));
+ $('#pl').innerHTML=`<h3>بازی #${g.id} · ${g.pl.length} نفر</h3>`+g.pl.map((p,j)=>`<div class="pr"><i style="background:${COL[j%5]}"></i>${esc(p.n)}${p.h?' 🎮':''}${p.rdy?' ✅':' ⏳'} ← ${p.cup==null?'—':'لیوان '+(p.cup+1)}${g.ph=='res'&&p.gain?' +'+p.gain:''}${g.ph=='res'&&g.win.includes(p)?' 🏆':''}</div>`).join('');
+ const k=g.id+':'+g.chat.length+g.chat.filter(x=>x.st=='ok').length;if(k!=lk){lk=k;const c=$('#chat');c.innerHTML=g.chat.slice(-30).map(x=>x.rq?`<div class="m gf">🎁 <b>${esc(x.n)}</b> ${x.rq} سکه می‌خواهد ${x.st=='ok'?'✅ '+esc(x.by)+' هدیه داد':(x.n==me.n||me.admin)?'⏳':`<button data-gr="${x.id}">هدیه بده</button>`}</div>`:`<div class="m${x.a?' ad':''}"><b>${esc(x.n)}:</b> ${x.s?'<span style="font-size:28px">'+esc(x.m)+'</span>':esc(x.m)}</div>`).join('');c.scrollTop=1e9}
+ const gl=$('#gl');if(gl)gl.innerHTML=`<div class="mu">بازی‌های زنده: ${games.length} · بازیکنان: ${games.reduce((a,g)=>a+g.pl.length,0)}</div>`+games.map(x=>`<div class="gr${x===g?' on':''}" data-g="${x.id}"><b>#${x.id}</b> · ${x.pl.length} نفره · ${x.ph=='bet'?'شرط':x.ph=='drop'?'در حال افتادن':'نتیجه'}<br>${x.pl.slice(0,4).map(p=>`<span data-u="${esc(p.n)}" class="mu">${esc(p.n)}</span>`).join('، ')}${x.pl.length>4?'…':''}</div>`).join('')}
+function put(e,h){if(e&&e._h!==h){e._h=h;e.innerHTML=h}}
+function reqUi(){dmUi();put($('#ul'),Object.values(USERS).filter(u=>u.role=='user').map(u=>`<div class="row"><span>👤 <b>${esc(u.n)}</b> <span class="mu">${u.st=='p'?'⏳ در انتظار':u.st=='no'?'❌ رد شده':'✅ تایید شده'} · 🪙 ${u.coins}</span></span>${u.st=='p'||u.st=='no'?`<button data-ua="ok" data-un="${esc(u.n)}">تأیید</button>`:''}${u.st!='no'?`<button class="g" data-ua="no" data-un="${esc(u.n)}">رد</button>`:''}<button class="r" data-ua="del" data-un="${esc(u.n)}">حذف</button></div>`).join('')||'<div class="mu">کاربری نیست</div>');
+ put($('#sl'),Object.values(USERS).filter(u=>u.role=='sub').map(u=>`<div class="row">🛡️ ${esc(u.n)}<button class="r" data-rm="${esc(u.n)}">حذف</button></div>`).join('')||'<div class="mu">مدیر محدودی نیست</div>');
+ put($('#rq'),REQ.filter(r=>r.st=='p').map(r=>`<div class="row"><span>${esc(r.n)}: <b class="coin">${r.a}</b> سکه · ${r.p.toLocaleString('fa-IR')} تومان<br><span class="mu">کارت ...${esc(r.l4)} · پیگیری ${esc(r.tr)}</span></span><button data-a="ok" data-id="${r.id}">تأیید</button><button class="r" data-a="no" data-id="${r.id}">رد</button></div>`).join('')||'<div class="mu">درخواستی نیست</div>');
+ const ol=$('#rl');if(ol)put(ol,REQ.filter(r=>r.n==me.n).slice(-5).map(r=>r.a+' سکه: '+ST[r.st]).join('<br>'));
+ const cn=$('#cn');if(cn)cn.textContent=me.coins;const kb=$('#skb');if(kb)kb.textContent=me.sk>1?'🔥'+me.sk:''}
+function boot(){let n=null;try{n=localStorage.getItem('plk2s')}catch(e){}const u=n&&USERS[n];
+ if(u&&!(u.role=='user'&&(u.st=='p'||u.st=='no'))){me=u;me.admin=u.role!='user';me.sub=u.role=='sub';me.admin?vAdmin():vLobby()}else login()}
+function doBack(){if(!me)return;const d=$('#dw');if(d&&d.classList.contains('open'))return closeDr();if(!me.admin&&watch){leave();vLobby()}}
+function back(){history.state&&history.state.d?history.back():doBack()}
+
+window.addEventListener('popstate',doBack);
+boot();frame();
+</script>
+</body>
+</html>
