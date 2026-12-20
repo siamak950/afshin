@@ -216,7 +216,7 @@ function frame(){requestAnimationFrame(frame);const n=Date.now();
  for(const g of games){
   if(g.serverMode){
    if(g.ph==='drop'&&g.serverCup!=null){const t=Math.min(1,(n-g.animStart)/(g.multiplayer?5200:2600)),ease=t*t*(3-2*t),targetX=(g.serverCup+.5)*(W/g.k);g.b.x=W/2+(targetX-W/2)*ease+Math.sin(t*Math.PI*8)*(1-t)*13;g.b.y=24+(H-50)*ease;if(t>=1){g.b.x=targetX;g.b.y=H-24;g.land=g.serverCup;g.ph='res';g.t=n;g.win=g.multiplayer?g.pl.filter(p=>(g.serverWinners||[]).includes(p.authId)):(g.serverPrize?[g.pl[0]]:[]);g.dead=false;if(g.multiplayer){g.pl.forEach(p=>p.gain=(g.serverWinners||[]).includes(p.authId)?Math.floor(g.bt*g.m):0);g.chat.push({n:'سیستم',m:g.win.length?'🏆 برندگان: '+g.win.map(p=>p.n).join('، '):'این دور برنده‌ای نداشت.'});}else{g.pl[0].gain=g.serverPrize;g.chat.push({n:'سیستم',m:g.serverPrize?'🏆 برنده شدی! جایزه در سرور ثبت شد.':'این دور باختی؛ ۱۰ سکه به قلک باخت‌ها منتقل شد.'});}if(g.win.length)burst();}}
-   else if(g.ph==='res'&&n-g.t>4500){g.ph='bet';g.t=n;g.pl.forEach(p=>{p.rdy=false;p.cup=null;p.gain=0});g.serverCup=null;g.serverPrize=0;g.land=null;g.win=[];g.b=null;const b=$('#jn');if(b){b.disabled=false;b.textContent='▶️ ثبت شرط و شروع'}const sc=$('#scp');if(sc)sc.textContent='—';const jm=$('#jm');if(jm)jm.textContent='برای دور بعد یک لیوان انتخاب کن.';}
+   else if(g.ph==='res'&&n-g.t>4500&&!g.multiplayer){g.ph='bet';g.t=n;g.pl.forEach(p=>{p.rdy=false;p.cup=null;p.gain=0});g.serverCup=null;g.serverPrize=0;g.land=null;g.win=[];g.b=null;const b=$('#jn');if(b){b.disabled=false;b.textContent='▶️ ثبت شرط و شروع'}const sc=$('#scp');if(sc)sc.textContent='—';const jm=$('#jm');if(jm)jm.textContent='برای دور بعد یک لیوان انتخاب کن.';}
    g.last=n;continue;
   }
   if(g.ph=='bet'&&g.pl.every(p=>!p.h||p.rdy)&&g.pl.every(p=>p.cup!=null)&&n-g.t>(g.pl.some(p=>p.h)?600:8000))startDrop(g);
@@ -473,15 +473,17 @@ async function roomRefresh(){
   if(room.status==='waiting'&&oldRound&&(watch.ph==='res'||watch.ph==='drop')){
    watch.currentRoundId=null;watch.serverCup=null;watch.serverWinners=[];watch.serverPrize=0;watch.ph='bet';watch.dead=false;watch.land=null;watch.win=[];
   }
-  if(r&&r.status==='settled'&&r.id!==watch.currentRoundId){
+  if(room.status==='finished'&&r&&r.status==='settled'&&r.id!==watch.currentRoundId){
    watch.currentRoundId=r.id;watch.serverCup=Number(r.winning_cup);watch.serverWinners=r.winners||[];
    watch.serverPrize=watch.serverWinners.includes(me.authId)?Math.floor(watch.bt*watch.m):0;
    watch.ph='drop';watch.animStart=Date.now();watch.b={x:W/2,y:24,vx:0,vy:0};watch.dead=false;watch.land=null;watch.win=[];
    watch.chat.push({n:'سیستم',m:'✅ نتیجه این دور در سرور ثبت شد. توپ در حال حرکت است...'});
    await refreshOwnBalance();
   }
-  if(r&&r.status==='settled'&&watch.ph==='res'){
+  if(room.status==='finished'&&r&&r.status==='settled'){
    watch.serverWinners=r.winners||[];
+   watch.pl.forEach(p=>p.gain=watch.serverWinners.includes(p.authId)?Math.floor(watch.bt*watch.m):0);
+   if(watch.ph==='res')watch.win=watch.pl.filter(p=>watch.serverWinners.includes(p.authId));
   }
   const rp=$('#roomPlayers');
   if(rp)rp.innerHTML=(snap.players||[]).map(p=>'<div class="row"><span style="flex:1">👤 '+esc(p.username)+(p.user_id===room.owner_id?' 👑 میزبان':'')+'</span><span class="mu">'+(p.ready?'✅ آماده':'⏳ انتخاب لیوان')+(p.cup==null?'':' · لیوان '+(Number(p.cup)+1))+'</span></div>').join('')+
