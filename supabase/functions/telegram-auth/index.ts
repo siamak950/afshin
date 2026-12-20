@@ -47,7 +47,9 @@ Deno.serve(async req => {
     const botToken=Deno.env.get("TELEGRAM_BOT_TOKEN")||"";
     const url=Deno.env.get("SUPABASE_URL")||"";
     const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||Deno.env.get("SUPABASE_SECRET_KEY")||"";
-    const publishable=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
+    const keyBag=Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"";
+    let publishable=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
+    if(!publishable&&keyBag){try{const parsed=JSON.parse(keyBag);publishable=parsed.default||Object.values(parsed)[0] as string||"";}catch{}}
     if(!botToken||!url||!serviceKey||!publishable) return json({error:"server_secrets_not_configured"},500);
     const tg=await validateInitData(String(body.initData||""),botToken);
     const admin=createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
