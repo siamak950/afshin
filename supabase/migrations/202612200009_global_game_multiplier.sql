@@ -74,7 +74,7 @@ $$;
 -- never from a browser-supplied value. Existing rounds retain their recorded result.
 create or replace function public.game_play_solo(p_cup int)
 returns table(
-  round_id uuid,
+  played_round_id uuid,
   winning_cup int,
   bet bigint,
   multiplier numeric,
