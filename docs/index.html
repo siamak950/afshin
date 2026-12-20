@@ -602,9 +602,14 @@ function hokmRenderState(st,id){
    else html+='<div class="mu">منتظر انتخاب خال حکم توسط حاکم...</div>';
   }else if(r.status==='playing'){
    html+=`<style>
-   .hokm-table{background:radial-gradient(ellipse at center,#176b48,#073b2a);border:5px solid #8b6338;border-radius:22px;padding:14px;color:#fff;box-shadow:inset 0 0 18px #001b12;margin:10px 0}
-   .hokm-trick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;justify-items:center;min-height:150px;align-items:center}
-   .hokm-played{display:flex;align-items:center;gap:7px;font-size:12px}
+   .hokm-table{background:radial-gradient(ellipse at center,#176b48,#073b2a);border:5px solid #8b6338;border-radius:22px;padding:12px;color:#fff;box-shadow:inset 0 0 18px #001b12;margin:10px 0}
+   .hokm-trick{position:relative;height:245px;max-width:430px;margin:8px auto;border-radius:50%;background:radial-gradient(ellipse,#20835a55,transparent 68%)}
+   .hokm-played{position:absolute;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;animation:hokmDrop .22s ease-out}
+   .hokm-played.bottom{left:50%;bottom:0;transform:translateX(-50%)}
+   .hokm-played.top{left:50%;top:0;transform:translateX(-50%)}
+   .hokm-played.left{left:4px;top:50%;transform:translateY(-50%)}
+   .hokm-played.right{right:4px;top:50%;transform:translateY(-50%)}
+   @keyframes hokmDrop{from{opacity:0;scale:.7}to{opacity:1;scale:1}}
    .hokm-card{width:62px;height:88px;background:#fff;border:1px solid #d5d5d5;border-radius:8px;display:inline-flex;position:relative;flex-direction:column;justify-content:space-between;padding:5px;box-sizing:border-box;color:#111;box-shadow:0 2px 5px #0005;font-family:Arial,sans-serif;flex:none}
    .hokm-card.red{color:#d21f32}.hokm-card.black{color:#171717}
    .hokm-corner{font-size:15px;line-height:14px;font-weight:800;align-self:flex-start;text-align:center}
@@ -618,7 +623,7 @@ function hokmRenderState(st,id){
    @media(max-width:420px){.hokm-card{width:53px;height:78px}.hokm-hand{gap:3px}}
    </style>
    <h3>خال حکم: ${hokmSuitName[r.trump_suit]||r.trump_suit} · نوبت جایگاه ${Number(r.turn_seat)+1}</h3>
-   <div class="hokm-table"><b>🃏 کارت‌های روی زمین</b><div class="hokm-trick">${(r.trick_cards||[]).map(x=>`<div class="hokm-played">جایگاه ${Number(x.seat)+1} ${hokmCardFace(x.card,true)}</div>`).join('')||'<span style="opacity:.8">هنوز کارتی بازی نشده</span>'}</div></div>`;
+   <div class="hokm-table"><b>🃏 کارت‌های روی زمین</b><div class="hokm-trick">${(r.trick_cards||[]).map(x=>{const rel=(Number(x.seat)-seat+4)%4;const pos=['bottom','left','top','right'][rel];return `<div class="hokm-played ${pos}">جایگاه ${Number(x.seat)+1} ${hokmCardFace(x.card,true)}</div>`;}).join('')||'<span style="position:absolute;inset:0;display:grid;place-items:center;opacity:.8">هنوز کارتی بازی نشده</span>'}</div></div>`;
    const hand=st.my_hand||[];html+='<h3>🂠 کارت‌های تو</h3><div class="hokm-hand">'+hand.map(c=>`<button type="button" data-hokm-card="${esc(c)}" aria-label="بازی کارت ${esc(c)}" ${Number(r.turn_seat)!==seat?'disabled':''}>${hokmCardFace(c)}</button>`).join('')+'</div>';
    if(Number(r.turn_seat)!==seat)html+='<div class="mu">منتظر نوبت خودت بمان.</div>';
   }else if(r.status==='finished'){html+=`<h2>🏆 تیم ${r.winner_team} برنده مسابقه شد!</h2><div class="mu">جایزه کل به‌طور مساوی بین دو عضو تیم برنده تقسیم شد.</div><button id="hokmNewRoom" class="g">ساخت اتاق جدید</button>`;}
