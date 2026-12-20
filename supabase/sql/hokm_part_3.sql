@@ -3,7 +3,7 @@
 create or replace function public.hokm_play_card(p_room uuid,p_card text)
 returns jsonb language plpgsql security definer set search_path=public
 as $$
-declare r public.hokm_rooms%rowtype; st public.hokm_private_state%rowtype; seat_no int; h jsonb; hand jsonb; pos int; suit text; cards jsonb; lead text; n int; winseat int; winsuit text; winrank int; c jsonb; cs text; cr int; nextseat int; t1 int; t2 int; m1 int; m2 int; finished_hand boolean:=false; v_winner_team int; totalpot bigint; u record; payout bigint;
+declare r public.hokm_rooms%rowtype; st public.hokm_private_state%rowtype; seat_no int; h jsonb; hand jsonb; pos int; suit text; cards jsonb; lead text; n int; winseat int; winsuit text; winrank int; c jsonb; cs text; cr int; nextseat int; t1 int; t2 int; m1 int; m2 int; i int; j int; idx int; deck text[]; finished_hand boolean:=false; v_winner_team int; totalpot bigint; u record; payout bigint;
 begin
  select * into r from public.hokm_rooms where id=p_room and status='playing' for update;
  if not found then raise exception 'room_not_playing'; end if;
@@ -58,18 +58,18 @@ begin
   end if;
   -- New hand starts with a fresh shuffled deck. The previous hand's winner leads.
   select array_agg(card order by random()) into deck from (
-   select s||v as card from unnest(array['S','H','D','C']) s cross join unnest(array['2','3','4','5','6','7','8','9','T','J','Q','K','A']) v
+   select suits.s||ranks.v as card from unnest(array['S','H','D','C']) as suits(s) cross join unnest(array['2','3','4','5','6','7','8','9','T','J','Q','K','A']) as ranks(v)
   ) q;
   h:='[[],[],[],[]]'::jsonb;
   for i in 1..4 loop
-   for j in 1..13 loop
-    idx:=(i-1)*13+j;
+   for j in 1..5 loop
+    idx:=(i-1)*5+j;
     h:=jsonb_set(h,array[(i-1)::text],(h->(i-1))||jsonb_build_array(deck[idx]));
    end loop;
   end loop;
-  update public.hokm_private_state set hands=h,deck='[]'::jsonb where room_id=p_room;
+  update public.hokm_private_state set hands=h,deck=to_jsonb(deck[21:52]) where room_id=p_room;
   update public.hokm_rooms set hand_no=hand_no+1,hakim_seat=winseat,trump_suit=null,status='choosing_trump',turn_seat=winseat,team1_hands=0,team2_hands=0,trick_no=0 where id=p_room;
-  return jsonb_build_object('played',p_card,'trick_complete',true,'trick_winner',winseat,'hand_winner',winner_team,'next_status','choosing_trump','next_hakim',winseat);
+  return jsonb_build_object('played',p_card,'trick_complete',true,'trick_winner',winseat,'hand_winner',v_winner_team,'next_status','choosing_trump','next_hakim',winseat);
  end if;
  update public.hokm_private_state set hands=h where room_id=p_room;
  update public.hokm_rooms set trick_cards='[]'::jsonb,lead_suit=null,trick_no=trick_no+1,turn_seat=winseat,team1_hands=t1,team2_hands=t2 where id=p_room;
