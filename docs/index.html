@@ -176,45 +176,30 @@ function shell(panes,bar){const ch=`<div class="c"><h3>💬 چت این بازی
  const send=()=>{const v=$('#cm').value.trim();if(!v||!watch)return;$('#cm').value='';watch.chat.push({n:me.n,m:v,a:me.admin})};$('#cs').onclick=send;$('#chat').onpointerdown=gv;$('#sk').onclick=e=>{const b=e.target.closest('button');if(!b||!watch)return;if(b.id=='gq')return gift();watch.chat.push({n:me.n,m:b.textContent,s:1,a:me.admin})};$('#cm').onkeydown=e=>e.key=='Enter'&&send();lk=''}
 
 function login(){
- me=null;$('#app').className='';
- TGAPP=getTGAPP();if(TGAPP){TGAPP.ready();TGAPP.expand();}
- const inTelegram=!!getTelegramInitData();
+ me=null;authSession=null;$('#app').className='';
  $('#app').innerHTML=`<div class="auth"><div class="c lg"><div class="logo">🎯</div><h1>لیوان و توپ</h1>
- <div class="mu" style="text-align:center">ورود امن با حساب تلگرام · امتیازها مجازی‌اند</div>
- <div class="mu" id="er" style="text-align:center">${inTelegram?'در حال بررسی هویت تلگرام...':'برای ورود، بازی را از دکمه داخل ربات تلگرام باز کنید.'}</div>
- <div id="tgdiag" dir="rtl" style="font-size:12px;line-height:1.9;background:#07152b;color:#d9e8ff;border:1px solid #4774aa;border-radius:10px;padding:9px;text-align:right">در حال بررسی اتصال تلگرام...</div>
- <button id="tglogin" style="width:100%" ${inTelegram?'':'disabled'}>ورود با تلگرام</button>
- <div class="mu" style="text-align:center">نام کاربری تلگرام شناسه نمایشی شماست. شناسه عددی تلگرام پشت‌صحنه به حساب متصل می‌شود.</div>
+ <div class="mu" style="text-align:center">ورود با نام کاربری · امتیازها کاملاً مجازی‌اند</div>
+ <label for="guestName">نام کاربری دلخواه</label>
+ <input id="guestName" dir="ltr" maxlength="32" autocomplete="username" placeholder="مثلاً afshin_123">
+ <div class="mu">۵ تا ۳۲ کاراکتر انگلیسی، عدد یا زیرخط (_)</div>
+ <div class="mu" id="er" style="text-align:center;min-height:20px"></div>
+ <button id="guestLogin" style="width:100%">🎮 ورود به بازی</button>
+ <div class="mu" style="text-align:center">این روش ورود آزمایشی و بدون رمز است. هر شخص می‌تواند نام کاربری دیگری را وارد کند؛ بنابراین هویت و دسترسی مدیر با این روش امن نیست.</div>
  </div></div>`;
- const diag=()=>{const a=getTGAPP(),h=new URLSearchParams(location.hash.replace(/^#/,'')).get('tgWebAppData'),q=new URLSearchParams(location.search).get('tgWebAppData'),d=$('#tgdiag');if(d)d.innerHTML='Telegram SDK: <b>'+(a?'بارگذاری شده':'پیدا نشد')+'</b><br>WebApp initData: <b>'+(a&&a.initData?'دریافت شده ('+a.initData.length+' نویسه)':'خالی')+'</b><br>پارامتر تلگرام در آدرس: <b>'+(h||q?'وجود دارد':'وجود ندارد')+'</b><br>نسخه: <b>'+(a&&a.version||'نامشخص')+'</b> · سیستم: <b>'+(a&&a.platform||'نامشخص')+'</b>';};diag();let diagCount=0;const diagTimer=setInterval(()=>{diag();if(++diagCount>=12)clearInterval(diagTimer)},500);
- const go=async()=>{
-  const er=$('#er'),btn=$('#tglogin');TGAPP=getTGAPP();const initData=getTelegramInitData();if(!initData){er.textContent='اطلاعات ورود تلگرام دریافت نشد. بازی را با همان دکمه «🎮 لیوان و توپ» در گفت‌وگوی خصوصی ربات باز کنید، نه با لینک مستقیم.';return}
-  btn.disabled=true;er.textContent='در حال ورود امن...';
-  try{
-   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),20000);
-   let response,data;
-   try{
-    response=await fetch('https://picnglvztaremrbbcxii.supabase.co/functions/v1/telegram-auth',{
-     method:'POST',mode:'cors',cache:'no-store',signal:controller.signal,
-     headers:{'Content-Type':'application/json','apikey':'sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb'},
-     body:JSON.stringify({initData})
-    });
-    const raw=await response.text();try{data=JSON.parse(raw)}catch{throw new Error('پاسخ سرور قابل‌خواندن نیست (HTTP '+response.status+')')}
-   }catch(net){
-    if(net&&net.name==='AbortError')throw new Error('ارتباط با سرور بیش از ۲۰ ثانیه طول کشید. اتصال اینترنت یا وضعیت Supabase را بررسی کنید.');
-    if(net instanceof TypeError)throw new Error('ارتباط با سرور احراز هویت برقرار نشد (شبکه یا CORS). تابع telegram-auth باید در Supabase فعال و Deploy شده باشد.');
-    throw net;
-   }finally{clearTimeout(timeout)}
-   if(!response.ok)throw new Error(data.error||'ورود ناموفق بود (HTTP '+response.status+')');
-   const p=data.profile;if(!p)throw new Error('پروفایل دریافت نشد');
-   if(p.status==='pending'){er.textContent='حساب شما ساخته شد و منتظر تأیید مدیر اصلی است.';btn.disabled=false;return}
-   if(p.status!=='active'){er.textContent='دسترسی این حساب فعال نیست.';btn.disabled=false;return}
-   authSession=data.session;me={n:p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
-   try{localStorage.setItem('game_session',JSON.stringify(data.session))}catch(e){}
-   me.admin?vAdmin():vLobby();
-  }catch(e){er.textContent='خطا در ورود: '+(e.message||e);btn.disabled=false}
+ const input=$('#guestName'),er=$('#er'),btn=$('#guestLogin');
+ try{input.value=localStorage.getItem('game_guest_username')||''}catch(e){}
+ const go=()=>{
+  const n=input.value.trim().replace(/^@/,'').toLowerCase();
+  if(!/^[a-z][a-z0-9_]{4,31}$/.test(n)){er.textContent='نام کاربری باید ۵ تا ۳۲ کاراکتر انگلیسی، عدد یا _ باشد و با حرف شروع شود.';return}
+  let u=USERS[n];
+  if(!u){u=USERS[n]={n,role:'user',coins:100,st:'ok'};save()}
+  if(u.role!=='user'){er.textContent='این نام برای حساب مدیر رزرو شده است. ورود مدیر فقط با روش امن امکان‌پذیر است.';return}
+  try{localStorage.setItem('game_guest_username',n)}catch(e){}
+  me={n,coins:Number(u.coins)||100,role:'user',admin:false,sub:false,authId:null,telegramId:null};
+  vLobby();
  };
- $('#tglogin').onclick=go;if(inTelegram)go();else{let tries=0;const timer=setInterval(()=>{tries++;TGAPP=getTGAPP();if(getTelegramInitData()){clearInterval(timer);go()}else if(tries>=12)clearInterval(timer)},250)}
+ btn.onclick=go;
+ input.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
 }
 function vLobby(){let size=5;const a=$('#app');a.className='';a.innerHTML=`<div class="top">${topBar()}</div><div class="auth"><div class="c lg"><h3>🎮 انتخاب بازی</h3><div class="seg" id="sz">${[1,2,5,10].map(n=>`<button data-n="${n}"${n==5?' class="on"':''}>${n==1?'تک‌نفره':n+' نفره'}</button>`).join('')}</div><div class="msg" id="mi" style="max-width:none"></div><button id="fd">✅ تایید و ورود به بازی</button><div class="msg" id="qs"></div><div class="mu" style="text-align:center">جدول برترین‌ها، ظاهر، سقف شرط و قوانین در منوی ☰</div></div></div>`;
  mkDr([['🏆 برترین‌ها','<div class="seg" id="lbt"><button class="on" data-d="1">امروز</button><button data-d="7">این هفته</button></div><div id="lbl" class="mu"></div>'],['🎨 ظاهر','<div id="sks" class="mu"></div>'],['🛡️ سقف شرط',`<div class="mu">حداکثر سکه‌ای که در یک روز شرط می‌بندید (۰ = بدون سقف).</div><div class="row"><input id="cap" type="number" min="0" placeholder="۰ = بدون سقف" value="${me.cap||''}"><button class="g" id="capb">ثبت</button></div><div class="mu" id="capm">${me.cap?'سقف فعلی: '+me.cap+' سکه در روز':''}</div>`],['ℹ️ قوانین','<div class="mu">ضریب و سکه‌ی شرط هر نوع بازی از قبل مشخص است و با تایید شما وارد بازی می‌شوید.</div><div class="mu">سه فنر قرمز پایین صفحه توپ را به بالا پرتاب می‌کنند؛ اگر توپ به میخ‌های سقف بخورد نابود می‌شود و کسی برنده نیست.</div><div class="mu">🔥 لیوان طلایی هر دور جایزه‌ی دو برابر دارد.</div><div class="mu">سکه‌ها فقط برای سرگرمی داخل بازی‌اند و ارزش نقدی ندارند؛ قابل برداشت یا تبدیل به پول نیستند.</div>'],...PP(),['🔗 دعوت',IH()]]);bindTop();lbInit();pInit();iInit();
