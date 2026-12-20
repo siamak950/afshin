@@ -182,9 +182,11 @@ function login(){
  $('#app').innerHTML=`<div class="auth"><div class="c lg"><div class="logo">🎯</div><h1>لیوان و توپ</h1>
  <div class="mu" style="text-align:center">ورود امن با حساب تلگرام · امتیازها مجازی‌اند</div>
  <div class="mu" id="er" style="text-align:center">${inTelegram?'در حال بررسی هویت تلگرام...':'برای ورود، بازی را از دکمه داخل ربات تلگرام باز کنید.'}</div>
+ <div id="tgdiag" dir="rtl" style="font-size:12px;line-height:1.9;background:#07152b;color:#d9e8ff;border:1px solid #4774aa;border-radius:10px;padding:9px;text-align:right">در حال بررسی اتصال تلگرام...</div>
  <button id="tglogin" style="width:100%" ${inTelegram?'':'disabled'}>ورود با تلگرام</button>
  <div class="mu" style="text-align:center">نام کاربری تلگرام شناسه نمایشی شماست. شناسه عددی تلگرام پشت‌صحنه به حساب متصل می‌شود.</div>
  </div></div>`;
+ const diag=()=>{const a=getTGAPP(),h=new URLSearchParams(location.hash.replace(/^#/,'')).get('tgWebAppData'),q=new URLSearchParams(location.search).get('tgWebAppData'),d=$('#tgdiag');if(d)d.innerHTML='Telegram SDK: <b>'+(a?'بارگذاری شده':'پیدا نشد')+'</b><br>WebApp initData: <b>'+(a&&a.initData?'دریافت شده ('+a.initData.length+' نویسه)':'خالی')+'</b><br>پارامتر تلگرام در آدرس: <b>'+(h||q?'وجود دارد':'وجود ندارد')+'</b><br>نسخه: <b>'+(a&&a.version||'نامشخص')+'</b> · سیستم: <b>'+(a&&a.platform||'نامشخص')+'</b>';};diag();let diagCount=0;const diagTimer=setInterval(()=>{diag();if(++diagCount>=12)clearInterval(diagTimer)},500);
  const go=async()=>{
   const er=$('#er'),btn=$('#tglogin');TGAPP=getTGAPP();const initData=getTelegramInitData();if(!initData){er.textContent='اطلاعات ورود تلگرام دریافت نشد. بازی را با همان دکمه «🎮 لیوان و توپ» در گفت‌وگوی خصوصی ربات باز کنید، نه با لینک مستقیم.';return}
   btn.disabled=true;er.textContent='در حال ورود امن...';
