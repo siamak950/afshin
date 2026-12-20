@@ -925,10 +925,14 @@ def ai_chat_reply(chat, prompt):
         print("AI chat request failed: {}: {}".format(type(exc).__name__,exc),flush=True)
         send(chat,"⚠️ فعلاً پاسخ هوش مصنوعی دریافت نشد. کمی بعد دوباره تلاش کن.")
 
+def game_launch_menu():
+    return {"inline_keyboard":[
+        [{"text":"🎮 باز کردن بازی لیوان و توپ","web_app":{"url":"https://siamak950.github.io/afshin/?v=20261220-3"}}]
+    ]}
+
 def menu():
     return {"keyboard":[
-        [{"text":"🌐 بخش اینترنت"}],
-        [{"text":"🎮 لیوان و توپ","web_app":{"url":"https://siamak950.github.io/afshin/?v=20261220-2"}}]
+        [{"text":"🌐 بخش اینترنت"}]
     ],"resize_keyboard":True,"is_persistent":True}
 
 def internet_menu(chat):
@@ -1805,9 +1809,9 @@ def handle_message(message):
             send(chat,"🌟 خوش برگشتی! ورود مدیر فعال است. برای دیدن هر بخش، دکمه مربوطه را از منوی پایین انتخاب کن.",menu()); return
         if db_ready(): profile_for(user)
         if customer_authenticated(chat):
-            send(chat,"🌟 خوش برگشتی! حسابت فعاله. هر بخش رو فقط با انتخاب دکمه مربوطه باز کن.",menu())
+            send(chat,"🌟 خوش برگشتی! بازی لیوان و توپ را از دکمه زیر باز کن:",game_launch_menu()); send(chat,"برای بخش اینترنت از منوی پایین استفاده کن.",menu())
         else:
-            send(chat,"🌟 به Afshin VPN Manager خوش آمدی! برای ادامه وارد حساب شو یا حساب مشتری بساز.",menu()); begin_customer_access(chat)
+            send(chat,"🌟 به Afshin VPN Manager خوش آمدی! بازی لیوان و توپ را از دکمه زیر باز کن:",game_launch_menu()); send(chat,"برای بخش اینترنت از منوی پایین استفاده کن.",menu()); begin_customer_access(chat)
         return
     if state.get("ai_chat_active"):
         if text in ("/end","🔚 پایان چت هوش مصنوعی","🔙 بازگشت به منوی اصلی"):
