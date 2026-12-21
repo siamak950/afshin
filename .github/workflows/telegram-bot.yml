@@ -2,7 +2,7 @@ name: Afshin Telegram bot
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "0 */5 * * *"
   workflow_dispatch:
   push:
     branches: [master]
