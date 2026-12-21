@@ -400,7 +400,7 @@ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'
  regTab.onclick=()=>show(true);loginTab.onclick=()=>show(false);
  async function requestAuth(action,password){
   const email=(action==='register'?$('#regEmail').value:$('#loginUsername').value).trim().toLowerCase();
-  const telegramLogin=action==='login'&&!!getTelegramInitData();
+  const telegramLogin=false; // ورود ایمیلی همیشه از Supabase Auth انجام می‌شود، حتی اگر صفحه داخل تلگرام باز شده باشد.
   const username=($('#tgUsername')?.value||'').trim().replace(/^@/,'').toLowerCase();
   if(!telegramLogin&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){er.textContent='ایمیل معتبر وارد کن.';return}
   if(action==='register'&&!/^[a-z][a-z0-9_]{4,31}$/.test(username)){er.textContent='نام کاربری باید ۵ تا ۳۲ کاراکتر انگلیسی، عدد یا _ باشد.';return}
