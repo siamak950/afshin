@@ -407,6 +407,7 @@ function login(){
   const rows=await pr.json(),p=rows&&rows[0];
   if(!p)throw new Error('پروفایل بازیکن هنوز ساخته نشده است؛ چند ثانیه بعد دوباره وارد شو.');
   if(p.status!=='active')throw new Error('دسترسی این حساب فعال نیست.');
+  try{if(session.refresh_token)await authClient.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});}catch(e){}
   authSession=session;try{localStorage.setItem('game_session',JSON.stringify(session))}catch(e){}
   me={n:p.username,loginUsername:p.admin_login_username||p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
   history.replaceState({},document.title,location.pathname+location.search);
@@ -888,8 +889,8 @@ function reqUi(){dmUi();put($('#ul'),Object.values(USERS).filter(u=>u.role=='use
  const cn=$('#cn');if(cn)cn.textContent=me.coins;const kb=$('#skb');if(kb)kb.textContent=me.sk>1?'🔥'+me.sk:''}
 async function boot(){
  let saved=null;
- try{saved=JSON.parse(localStorage.getItem('game_session')||'null')}catch(e){}
- if(!saved||!saved.access_token){try{const current=await authClient.auth.getSession();saved=current.data?.session||null;if(saved)localStorage.setItem('game_session',JSON.stringify(saved));}catch(e){}}
+ try{const current=await authClient.auth.getSession();saved=current.data?.session||null;}catch(e){}
+ if(!saved||!saved.access_token){try{saved=JSON.parse(localStorage.getItem('game_session')||'null')}catch(e){}}
  if(!saved||!saved.access_token){login();return}
  const base='https://picnglvztaremrbbcxii.supabase.co',key='sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb';
  try{
