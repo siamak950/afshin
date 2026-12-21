@@ -104,6 +104,7 @@ function adm2(){$('#ab').onclick=async()=>{const n=$('#an').value.trim().replace
 let me=null,authSession=null,watch=null,hl=null,Q=null,mute=0,A=null,GID=0,games=[];
 
 const SB_BASE='https://picnglvztaremrbbcxii.supabase.co',SB_KEY='sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb';
+const authClient=window.supabase.createClient(SB_BASE,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
 async function gameRpc(name,args={}){
  if(!authSession||!authSession.access_token)throw new Error('نشست کاربری معتبر نیست؛ دوباره وارد شوید.');
  const r=await fetch(SB_BASE+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+authSession.access_token,'Content-Type':'application/json'},body:JSON.stringify(args)});
@@ -372,66 +373,87 @@ function shell(panes,bar){const ch=`<div class="c"><h3>💬 چت اختصاصی 
 function login(){
  me=null;authSession=null;$('#app').className='';
  TGAPP=getTGAPP();if(TGAPP){TGAPP.ready();TGAPP.expand();}
- const tg=getTGAPP(),tgUser=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user;
- const tgName=(tgUser&&tgUser.username?String(tgUser.username).replace(/^@/,'').toLowerCase():'');
- const validTgName=/^[a-z][a-z0-9_]{4,31}$/.test(tgName);
+ const tg=getTGAPP(); 
  $('#app').innerHTML=`<div class="auth auth-premium"><div class="auth-shell">
 <section class="auth-hero"><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
 <div class="hero-brand"><span class="brand-mark">🎯</span><span>ARENA <b>PLAY</b></span><i>● LIVE</i></div>
 <div class="hero-copy"><span class="eyebrow">بازی گروهی آنلاین</span><h1>لیوان <em>&</em> توپ</h1><p>حدس بزن، رقابت کن، برنده شو!</p></div>
 <div class="hero-board"><div class="hero-ball">✦</div><div class="hero-cups"><b>01</b><b>02</b><b>03</b><b>04</b><b>05</b></div></div>
 <div class="hero-foot"><span>⚡ هیجان هر لحظه</span><span>✦ رقابت زنده</span><span>◈ امتیاز مجازی</span></div></section>
-<section class="auth-panel"><div class="panel-head"><span class="panel-icon">◈</span><div><h2>خوش اومدی!</h2><p>برای ورود به میدان بازی آماده‌ای؟</p></div></div>
+<section class="auth-panel"><div class="panel-head"><span class="panel-icon">◈</span><div><h2>خوش اومدی!</h2><p>با ایمیل وارد شو یا حساب تازه بساز.</p></div></div>
 <div class="seg auth-tabs"><button id="loginTab" class="on">ورود به حساب</button><button id="regTab" class="g">ساخت حساب جدید</button></div>
-<div id="regBox" style="display:none" class="auth-form"><div class="form-caption">ثبت‌نام بازیکن <small>فقط یک‌بار حساب بساز</small></div>
-<label>نام کاربری</label><input id="regUsername" class="auth-input" type="text" dir="ltr" maxlength="32" autocomplete="username" autocapitalize="off" placeholder="مثلاً afshin_123">
-<div class="hint">نام کاربری انگلیسی، بدون فاصله و بین ۵ تا ۳۲ کاراکتر باشد. جیمیل را بعداً از منوی حساب اضافه می‌کنی.</div>
-<label>رمز عبور جدید</label><input id="regPass" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
+<div id="regBox" style="display:none" class="auth-form"><div class="form-caption">ثبت‌نام بازیکن <small>ایمیل تأیید به‌صورت خودکار ارسال می‌شود.</small></div>
+<label>آدرس ایمیل / Gmail</label><input id="regEmail" class="auth-input" type="email" dir="ltr" autocomplete="email" placeholder="name@gmail.com">
+<label>رمز عبور</label><input id="regPass" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
 <label>تکرار رمز عبور</label><input id="regPass2" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="رمز را دوباره وارد کن">
-<button id="registerBtn" class="primary-auth" style="width:100%">ساخت حساب و ورود به بازی <span>←</span></button></div>
-<div id="loginBox" class="auth-form"><div class="form-caption">ورود امن <small>بازیکن و مدیر از همین بخش وارد می‌شوند</small></div>
-<label>نام کاربری</label><input id="loginUsername" class="auth-input" type="text" dir="ltr" maxlength="32" placeholder="نام کاربری" autocomplete="username" autocapitalize="off">
+<button id="registerBtn" class="primary-auth" style="width:100%">ساخت حساب و ارسال ایمیل تأیید <span>←</span></button></div>
+<div id="loginBox" class="auth-form"><div class="form-caption">ورود بازیکن <small>با همان ایمیلی که تأیید کرده‌ای وارد شو.</small></div>
+<label>آدرس ایمیل / Gmail</label><input id="loginEmail" class="auth-input" type="email" dir="ltr" autocomplete="email" placeholder="name@gmail.com">
 <label>رمز عبور</label><input id="loginPass" class="auth-input" type="password" autocomplete="current-password" placeholder="رمز عبور">
-<button id="loginBtn" class="primary-auth" style="width:100%">ورود به حساب <span>←</span></button></div>
-<div class="auth-error" id="er"></div><div class="secure-note"><span>🔒</span><div><b>ورود مستقل و امن</b><small>از داخل برنامه اندروید یا مرورگر وارد شو. حساب و امتیازهای مجازی روی سرور Supabase ذخیره می‌شوند و به تلگرام وابسته نیستند.</small></div></div>
-<div class="auth-bottom">LIIVAN & TOOP <span>•</span> GAME ARENA</div></section></div></div>`; 
-const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'),loginTab=$('#loginTab');
- const show=reg=>{regBox.style.display=reg?'block':'none';loginBox.style.display=reg?'none':'block';regTab.classList.toggle('on',reg);loginTab.classList.toggle('on',!reg);er.textContent=''};
+<button id="loginBtn" class="primary-auth" style="width:100%">ورود به بازی <span>←</span></button>
+<button id="legacyToggle" type="button" class="g" style="width:100%;margin-top:5px">ورود مدیر / حساب قدیمی با نام کاربری</button>
+<div id="legacyBox" style="display:none;border:1px solid #ffffff22;border-radius:12px;padding:10px;margin-top:8px"><label>نام کاربری مدیر یا حساب قدیمی</label><input id="legacyUsername" class="auth-input" type="text" dir="ltr" autocomplete="username" placeholder="نام کاربری"><label>رمز عبور</label><input id="legacyPass" class="auth-input" type="password" autocomplete="current-password" placeholder="رمز عبور"><button id="legacyLoginBtn" class="primary-auth" style="width:100%">ورود با حساب قدیمی</button></div>
+</div>
+<div class="auth-error" id="er" aria-live="polite"></div><div class="secure-note"><span>🔒</span><div><b>ورود مستقل و امن</b><small>حساب و امتیازهای مجازی روی سرور ذخیره می‌شوند. حساب مدیر و حساب‌های قدیمی نیز از مسیر جداگانه حفظ شده‌اند.</small></div></div>
+<div class="auth-bottom">LIIVAN & TOOP <span>•</span> GAME ARENA</div></section></div></div>`;
+ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'),loginTab=$('#loginTab');
+ const show=reg=>{regBox.style.display=reg?'flex':'none';loginBox.style.display=reg?'none':'flex';regTab.classList.toggle('on',reg);loginTab.classList.toggle('on',!reg);er.textContent='';};
  regTab.onclick=()=>show(true);loginTab.onclick=()=>show(false);
- async function requestAuth(action,password){
-  const username=(action==='register'?$('#regUsername').value:$('#loginUsername').value).trim().replace(/^@/,'').toLowerCase();
-  if(!/^[a-z][a-z0-9_]{4,31}$/.test(username)){er.textContent='نام کاربری باید ۵ تا ۳۲ کاراکتر انگلیسی، عدد یا _ باشد.';return}
-  er.textContent=action==='register'?'در حال ساخت حساب...':'در حال ورود...';
-  const buttons=[$('#registerBtn'),$('#loginBtn')].filter(Boolean);buttons.forEach(x=>x.disabled=true);
-  try{
-   const response=await fetch(SB_BASE+'/functions/v1/smooth-service',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({action,username,password})});
-   const data=await response.json().catch(()=>({}));
-   if(!response.ok)throw new Error(data.error||'ورود یا ثبت‌نام انجام نشد.');
-   const session=data.session,p=data.profile;
-   if(!session?.access_token||!p?.id)throw new Error('اطلاعات حساب از سرور کامل دریافت نشد.');
-   if(p.status!=='active')throw new Error('دسترسی این حساب فعال نیست.');
-   authSession=session;
-   me={n:p.username,loginUsername:p.admin_login_username||p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
-   try{localStorage.setItem('game_session',JSON.stringify(session))}catch(e){}
-   history.replaceState({},document.title,location.pathname+location.search);
-   me.admin?vAdmin():vLobby();
-  }catch(e){er.textContent='خطا: '+(e.message||e)}
-  finally{buttons.forEach(x=>x.disabled=false)}
+ $('#legacyToggle').onclick=()=>{const b=$('#legacyBox');b.style.display=b.style.display==='none'?'block':'none';};
+ async function enterGame(session){
+  if(!session?.access_token)throw new Error('ورود کامل نشد؛ دوباره تلاش کن.');
+  const pr=await fetch(SB_BASE+'/rest/v1/game_profiles?select=id,username,admin_login_username,telegram_user_id,coins,role,status&id=eq.'+encodeURIComponent(session.user?.id||''),{headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token},cache:'no-store'});
+  if(!pr.ok)throw new Error('حساب ساخته شد اما دریافت مشخصات بازیکن ناموفق بود. صفحه را دوباره بارگذاری کن.');
+  const rows=await pr.json(),p=rows&&rows[0];
+  if(!p)throw new Error('پروفایل بازیکن هنوز ساخته نشده است؛ چند ثانیه بعد دوباره وارد شو.');
+  if(p.status!=='active')throw new Error('دسترسی این حساب فعال نیست.');
+  authSession=session;try{localStorage.setItem('game_session',JSON.stringify(session))}catch(e){}
+  me={n:p.username,loginUsername:p.admin_login_username||p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
+  history.replaceState({},document.title,location.pathname+location.search);
+  me.admin?vAdmin():vLobby();
  }
- $('#registerBtn').onclick=()=>{
-  const p=$('#regPass').value,p2=$('#regPass2').value;
-  if(p.length<8){er.textContent='رمز عبور باید حداقل ۸ کاراکتر باشد.';return}
-  if(p!==p2){er.textContent='تکرار رمز عبور با رمز اصلی یکسان نیست.';return}
-  requestAuth('register',p);
- };
- $('#loginBtn').onclick=()=>{
-  const p=$('#loginPass').value;
-  if(p.length<8){er.textContent='رمز عبور باید حداقل ۸ کاراکتر باشد.';return}
-  requestAuth('login',p);
- };
- $('#loginPass').addEventListener('keydown',e=>{if(e.key==='Enter')$('#loginBtn').click()});
- $('#regPass2').addEventListener('keydown',e=>{if(e.key==='Enter')$('#registerBtn').click()});
+ async function runEmailAuth(action){
+  const email=(action==='register'?$('#regEmail').value:$('#loginEmail').value).trim().toLowerCase();
+  const password=action==='register'?$('#regPass').value:$('#loginPass').value;
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){er.textContent='آدرس ایمیل معتبر وارد کن.';return;}
+  if(password.length<8){er.textContent='رمز عبور باید حداقل ۸ کاراکتر باشد.';return;}
+  const btn=action==='register'?$('#registerBtn'):$('#loginBtn');btn.disabled=true;
+  er.textContent=action==='register'?'در حال ساخت حساب و ارسال ایمیل تأیید...':'در حال بررسی حساب...';
+  try{
+   if(action==='register'){
+    const uname='player_'+crypto.randomUUID().replace(/-/g,'').slice(0,16);
+    const {data,error}=await authClient.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname,data:{username:uname,display_name:'بازیکن'}}});
+    if(error)throw error;
+    if(data.session){await enterGame(data.session);return;}
+    er.textContent='✅ حساب ساخته شد. ایمیل خود را باز کن و روی لینک تأیید کلیک کن؛ سپس با همین ایمیل و رمز وارد بازی شو.';
+   }else{
+    const {data,error}=await authClient.auth.signInWithPassword({email,password});
+    if(error)throw error;
+    await enterGame(data.session);
+   }
+  }catch(e){er.textContent='خطا: '+(e.message||'عملیات انجام نشد.');}
+  finally{btn.disabled=false;}
+ }
+ async function legacyLogin(){
+  const username=$('#legacyUsername').value.trim().replace(/^@/,'').toLowerCase(),password=$('#legacyPass').value;
+  if(!/^[a-z][a-z0-9_]{4,31}$/.test(username)){er.textContent='نام کاربری معتبر وارد کن.';return;}
+  if(password.length<8){er.textContent='رمز عبور باید حداقل ۸ کاراکتر باشد.';return;}
+  const btn=$('#legacyLoginBtn');btn.disabled=true;er.textContent='در حال ورود به حساب قدیمی...';
+  try{
+   const response=await fetch(SB_BASE+'/functions/v1/smooth-service',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({action:'login',username,password})});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.error||'نام کاربری یا رمز عبور اشتباه است.');
+   await enterGame(data.session);
+  }catch(e){er.textContent='خطا: '+(e.message||e);}
+  finally{btn.disabled=false;}
+ }
+ $('#registerBtn').onclick=()=>{if($('#regPass').value!==$('#regPass2').value){er.textContent='تکرار رمز عبور با رمز اصلی یکسان نیست.';return;}runEmailAuth('register');};
+ $('#loginBtn').onclick=()=>runEmailAuth('login');
+ $('#legacyLoginBtn').onclick=legacyLogin;
+ $('#loginPass').addEventListener('keydown',e=>{if(e.key==='Enter')$('#loginBtn').click();});
+ $('#regPass2').addEventListener('keydown',e=>{if(e.key==='Enter')$('#registerBtn').click();});
 }
+
 let activeRoomId=null,activeRoomCode='',roomPollTimer=null,roomState=null;
 function makeRoomCode(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let out='';for(let i=0;i<6;i++)out+=chars[Math.floor(Math.random()*chars.length)];return out}
 async function refreshOwnBalance(){try{const p=await fetch(SB_BASE+'/rest/v1/game_profiles?select=coins&id=eq.'+encodeURIComponent(me.authId),{headers:{apikey:SB_KEY,Authorization:'Bearer '+authSession.access_token},cache:'no-store'});if(p.ok){const rows=await p.json();if(rows[0]){me.coins=Number(rows[0].coins)||0;const cn=$('#cn');if(cn)cn.textContent=me.coins.toLocaleString('fa-IR')}}}catch(e){}}
@@ -867,6 +889,7 @@ function reqUi(){dmUi();put($('#ul'),Object.values(USERS).filter(u=>u.role=='use
 async function boot(){
  let saved=null;
  try{saved=JSON.parse(localStorage.getItem('game_session')||'null')}catch(e){}
+ if(!saved||!saved.access_token){try{const current=await authClient.auth.getSession();saved=current.data?.session||null;if(saved)localStorage.setItem('game_session',JSON.stringify(saved));}catch(e){}}
  if(!saved||!saved.access_token){login();return}
  const base='https://picnglvztaremrbbcxii.supabase.co',key='sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb';
  try{
