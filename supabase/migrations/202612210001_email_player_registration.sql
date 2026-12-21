@@ -8,7 +8,7 @@ alter table public.game_profiles
 alter table public.game_profiles
   add constraint game_profiles_username_check
   check (
-    username ~* '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+
+    username ~* '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
     or username ~ '^[a-zA-Z0-9_]{5,32}$'
   );
 
