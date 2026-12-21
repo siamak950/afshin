@@ -97,9 +97,12 @@ Deno.serve(async req => {
       }
     } else {
       if(!profile) return json({error:"account_not_registered"},404);
-      const supplied=String(body.loginUsername||"").trim().replace(/^@/,"").toLowerCase();
+      const supplied=String(body.loginUsername||"").trim().toLowerCase();
       const expected=["owner","manager"].includes(profile.role)?String(profile.admin_login_username||profile.username).toLowerCase():String(profile.username).toLowerCase();
-      if(!supplied||supplied!==expected) return json({error:"invalid_login_username"},401);
+      const isEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supplied);
+      // Signed Telegram initData proves the Telegram identity; password is
+      // still checked against the existing linked Auth account below.
+      if(!supplied||(!isEmail&&supplied.replace(/^@/,"")!==expected)) return json({error:"invalid_login_identifier"},401);
       authId=profile.id;
     }
     if(profile && profile.status==="suspended" && profile.suspended_until && new Date(profile.suspended_until).getTime()<=Date.now()) {
