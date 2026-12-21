@@ -325,7 +325,7 @@ def admin_login_message(chat, text, message_id=None):
     return True
 
 def send_batch(chat, user_id, kind):
-    # Separate cursor, cooldown and sent-history for each user's exact feed.
+    # Per-user cooldown and history are shared by the Cloudflare and local feeds.
     user_state = USER_STATE.setdefault(str(user_id), {})
     entry = user_state.setdefault(kind, {"last": 0, "index": 0, "sent": []})
     now = time.time()
@@ -334,16 +334,34 @@ def send_batch(chat, user_id, kind):
         mins = max(1, int((remaining + 59) // 60))
         return f"⏳ برای دریافت بسته بعدی {mins} دقیقه دیگر صبر کن."
 
-    filename = {"configs":"configs.txt", "mtproto":"mtproto.txt", "socks5":"socks5.txt"}[kind]
-    path = Path(filename)
-    if not path.exists():
-        return "⚠️ فایل فهرست هنوز آماده نیست. کمی بعد دوباره امتحان کن."
-    lines = [x.strip() for x in path.read_text(encoding="utf-8", errors="ignore").splitlines()
-             if x.strip() and not x.lstrip().startswith("#")]
-    if not lines:
-        return "⚠️ فعلاً موردی در این فهرست وجود ندارد. بعداً دوباره امتحان کن."
+    if kind == "configs":
+        # Public community feed is served by our Cloudflare Worker backed by D1.
+        feed_url = "https://afshin-config-sync.afshino950.workers.dev/api/free-configs?limit=100"
+        try:
+            payload = http_json(feed_url, timeout=25)
+            items = payload.get("items", []) if isinstance(payload, dict) else []
+            lines = []
+            for item in items:
+                value = str(item.get("config", "")).strip() if isinstance(item, dict) else ""
+                if value and value.split(":", 1)[0].lower() in ("vless", "vmess", "trojan", "ss", "ssr", "hy2", "hysteria2", "tuic"):
+                    lines.append(value)
+            lines = list(dict.fromkeys(lines))
+        except Exception as exc:
+            print(f"Cloudflare config feed failed: {type(exc).__name__}: {exc}", flush=True)
+            return "⚠️ ارتباط با مخزن کانفیگ ابری برقرار نشد. کمی بعد دوباره تلاش کن."
+    else:
+        filename = {"mtproto":"mtproto.txt", "socks5":"socks5.txt"}.get(kind)
+        if not filename:
+            return "⚠️ نوع فهرست نامعتبر است."
+        path = Path(filename)
+        if not path.exists():
+            return "⚠️ فایل فهرست هنوز آماده نیست. کمی بعد دوباره امتحان کن."
+        lines = [x.strip() for x in path.read_text(encoding="utf-8", errors="ignore").splitlines()
+                 if x.strip() and not x.lstrip().startswith("#")]
 
-    # Keep a per-user history so a refreshed/reordered source cannot resend old items.
+    if not lines:
+        return "⚠️ هنوز کانفیگ آزادی در مخزن ابری ثبت نشده است. پس از اجرای همگام‌سازی زمان‌بندی‌شده دوباره امتحان کن." if kind == "configs" else "⚠️ فعلاً موردی در این فهرست وجود ندارد. بعداً دوباره امتحان کن."
+
     sent = set(entry.get("sent", []))
     start = min(max(0, int(entry.get("index", 0))), len(lines))
     order = list(range(start, len(lines))) + list(range(0, start))
@@ -351,7 +369,7 @@ def send_batch(chat, user_id, kind):
     if not selected:
         return "✅ تمام موارد این فهرست را قبلاً دریافت کرده‌ای. با اضافه‌شدن موارد جدید به فهرست، دریافت ادامه پیدا می‌کند."
 
-    title = {"configs":"📥 کانفیگ‌های V2Ray / Xray",
+    title = {"configs":"📥 کانفیگ‌های عمومی V2Ray / Xray (Cloudflare)",
              "mtproto":"🛰 پروکسی‌های MTProto",
              "socks5":"🔌 پروکسی‌های SOCKS5"}[kind]
     chunks, current = [], title + "\n━━━━━━━━━━━━━━\n"
@@ -368,12 +386,10 @@ def send_batch(chat, user_id, kind):
     for _, line in selected:
         sent.add(line)
     entry["sent"] = list(sent)
-    # Cursor moves to the position immediately after the last item delivered.
     entry["index"] = (selected[-1][0] + 1) % len(lines)
     entry["last"] = now
     save_user_state()
-    return f"✅ {len(selected)} مورد جدید ارسال شد. هیچ‌کدام از موارد قبلی تکرار نشده‌اند. بسته بعدی ۱۰ دقیقه دیگر در دسترس است."
-
+    return f"✅ {len(selected)} مورد جدید ارسال شد. کانفیگ‌ها از مخزن ابری Cloudflare دریافت شدند. بسته بعدی ۱۰ دقیقه دیگر در دسترس است."
 
 def perform_logout(chat):
     """End the current bot session without deleting customer purchases or delivery history."""
