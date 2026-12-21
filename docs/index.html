@@ -384,92 +384,36 @@ function login(){
 <section class="auth-panel"><div class="panel-head"><span class="panel-icon">◈</span><div><h2>خوش اومدی!</h2><p>برای ورود به میدان بازی آماده‌ای؟</p></div></div>
 <div class="seg auth-tabs"><button id="loginTab" class="on">ورود به حساب</button><button id="regTab" class="g">ساخت حساب جدید</button></div>
 <div id="regBox" style="display:none" class="auth-form"><div class="form-caption">ثبت‌نام بازیکن <small>فقط یک‌بار حساب بساز</small></div>
-<label>ایمیل (نام کاربری شما)</label><input id="regEmail" class="auth-input" type="email" dir="ltr" autocomplete="email" placeholder="name@example.com">
-<div class="hint">ایمیل شما نام کاربری حساب بازی خواهد بود. پس از ثبت‌نام، با همین ایمیل و رمز وارد می‌شوید.</div>
+<label>نام کاربری</label><input id="regUsername" class="auth-input" type="text" dir="ltr" maxlength="32" autocomplete="username" autocapitalize="off" placeholder="مثلاً afshin_123">
+<div class="hint">نام کاربری انگلیسی، بدون فاصله و بین ۵ تا ۳۲ کاراکتر باشد. جیمیل را بعداً از منوی حساب اضافه می‌کنی.</div>
 <label>رمز عبور جدید</label><input id="regPass" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
 <label>تکرار رمز عبور</label><input id="regPass2" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="رمز را دوباره وارد کن">
 <button id="registerBtn" class="primary-auth" style="width:100%">ساخت حساب و ورود به بازی <span>←</span></button></div>
 <div id="loginBox" class="auth-form"><div class="form-caption">ورود امن <small>بازیکن و مدیر از همین بخش وارد می‌شوند</small></div>
-<label>ایمیل حساب</label><input id="loginUsername" class="auth-input" type="email" dir="ltr" value="" placeholder="name@example.com" autocomplete="email">
+<label>نام کاربری</label><input id="loginUsername" class="auth-input" type="text" dir="ltr" maxlength="32" placeholder="نام کاربری" autocomplete="username" autocapitalize="off">
 <label>رمز عبور</label><input id="loginPass" class="auth-input" type="password" autocomplete="current-password" placeholder="رمز عبور">
 <button id="loginBtn" class="primary-auth" style="width:100%">ورود به حساب <span>←</span></button></div>
-<button id="googleAuthBtn" class="g" type="button" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#202124;border:1px solid #dadce0;padding:12px 14px;border-radius:12px;font-weight:700"><span style="font-size:19px;font-weight:900;color:#4285f4">G</span> ادامه با حساب گوگل</button><div class="auth-error" id="er"></div><div class="secure-note"><span>🔒</span><div><b>ورود مستقل و امن</b><small>از داخل برنامه اندروید یا مرورگر وارد شو. حساب و امتیازهای مجازی روی سرور Supabase ذخیره می‌شوند و به تلگرام وابسته نیستند.</small></div></div>
+<div class="auth-error" id="er"></div><div class="secure-note"><span>🔒</span><div><b>ورود مستقل و امن</b><small>از داخل برنامه اندروید یا مرورگر وارد شو. حساب و امتیازهای مجازی روی سرور Supabase ذخیره می‌شوند و به تلگرام وابسته نیستند.</small></div></div>
 <div class="auth-bottom">LIIVAN & TOOP <span>•</span> GAME ARENA</div></section></div></div>`; 
 const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'),loginTab=$('#loginTab');
  const show=reg=>{regBox.style.display=reg?'block':'none';loginBox.style.display=reg?'none':'block';regTab.classList.toggle('on',reg);loginTab.classList.toggle('on',!reg);er.textContent=''};
  regTab.onclick=()=>show(true);loginTab.onclick=()=>show(false);
- const googleBtn=$('#googleAuthBtn');
- const supaClient=window.supabase?.createClient(SB_BASE,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
- async function finishGoogleLogin(){
-  if(!supaClient)return;
-  const {data:{session},error}=await supaClient.auth.getSession();
-  if(error)throw error;
-  if(!session?.access_token)return false;
-  er.textContent='ورود گوگل انجام شد؛ در حال بارگذاری حساب بازی...';
-  const user=session.user;
-  const pr=await fetch(SB_BASE+'/rest/v1/game_profiles?select=id,username,admin_login_username,telegram_user_id,coins,role,status&id=eq.'+encodeURIComponent(user.id),{headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token},cache:'no-store'});
-  if(!pr.ok)throw new Error('خواندن پروفایل بازی ناموفق بود (HTTP '+pr.status+').');
-  const rows=await pr.json(),p=rows&&rows[0];
-  if(!p)throw new Error('پروفایل این حساب هنوز ساخته نشده؛ اجرای migration ثبت‌نام بازیکنان در Supabase لازم است.');
-  if(p.status!=='active')throw new Error(p.status==='pending'?'حساب در انتظار تأیید است.': 'دسترسی این حساب فعال نیست.');
-  authSession=session;
-  me={n:p.username,loginUsername:p.admin_login_username||p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
-  try{localStorage.setItem('game_session',JSON.stringify(session))}catch(e){}
-  history.replaceState({},document.title,location.pathname+location.search);
-  me.admin?vAdmin():vLobby();
-  return true;
- }
- if(googleBtn){
-  googleBtn.onclick=async()=>{
-   if(!supaClient){er.textContent='سرویس ورود گوگل بارگذاری نشد؛ اتصال اینترنت را بررسی کن.';return}
-   googleBtn.disabled=true;er.textContent='در حال انتقال به صفحه امن گوگل...';
-   try{
-    const {error}=await supaClient.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{access_type:'offline',prompt:'select_account'}}});
-    if(error)throw error;
-   }catch(e){er.textContent='خطای ورود گوگل: '+(e.message||e);googleBtn.disabled=false}
-  };
-  finishGoogleLogin().catch(e=>{er.textContent='خطای تکمیل ورود گوگل: '+(e.message||e)});
- }
  async function requestAuth(action,password){
-  const email=(action==='register'?$('#regEmail').value:$('#loginUsername').value).trim().toLowerCase();
-  const telegramLogin=false; // ورود ایمیلی همیشه از Supabase Auth انجام می‌شود، حتی اگر صفحه داخل تلگرام باز شده باشد.
-  const username=email;
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){er.textContent='ایمیل معتبر وارد کن.';return}
-  er.textContent=action==='register'?'در حال ساخت حساب مستقل...':'در حال ورود به حساب...';
+  const username=(action==='register'?$('#regUsername').value:$('#loginUsername').value).trim().replace(/^@/,'').toLowerCase();
+  if(!/^[a-z][a-z0-9_]{4,31}$/.test(username)){er.textContent='نام کاربری باید ۵ تا ۳۲ کاراکتر انگلیسی، عدد یا _ باشد.';return}
+  er.textContent=action==='register'?'در حال ساخت حساب...':'در حال ورود...';
   const buttons=[$('#registerBtn'),$('#loginBtn')].filter(Boolean);buttons.forEach(x=>x.disabled=true);
   try{
-   let response,data,session,p;
-   if(telegramLogin){
-    response=await fetch(SB_BASE+'/functions/v1/telegram-auth',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({action:'login',initData:getTelegramInitData(),loginUsername:$('#loginUsername').value.trim(),password})});
-    data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.error||data.message||('خطای ورود مدیر '+response.status));
-    session=data.session||null;p=data.profile||null;
-    if(!session||!p?.id)throw new Error('اطلاعات حساب مدیر از سرور کامل دریافت نشد.');
-   }else{
-    if(action==='register'){
-     response=await fetch(SB_BASE+'/auth/v1/signup',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password,data:{username:email,display_name:email}})});
-    }else{
-     response=await fetch(SB_BASE+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password})});
-    }
-    data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||('خطای ورود/ثبت‌نام '+response.status));
-    session=data.access_token?data:(data.session||null);
-    if(!session){
-     er.textContent='حساب ساخته شد؛ برای ورود فوری، مدیر سامانه باید تأیید ایمیل را در تنظیمات Supabase خاموش کند. سپس با همین ایمیل و رمز وارد شو.';
-     show(false);$('#loginUsername').value=email;return;
-    }
-    const user=data.user||session.user;
-    if(!user?.id)throw new Error('شناسه حساب از سرور دریافت نشد.');
-    const pr=await fetch(SB_BASE+'/rest/v1/game_profiles?select=id,username,admin_login_username,telegram_user_id,coins,role,status&id=eq.'+encodeURIComponent(user.id),{headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token},cache:'no-store'});
-    if(!pr.ok)throw new Error('حساب ایجاد شد اما پروفایل خوانده نشد (HTTP '+pr.status+').');
-    const rows=await pr.json();p=rows&&rows[0];
-    if(!p)throw new Error('پروفایل بازی هنوز ساخته نشده است. کمی بعد دوباره وارد شو.');
-   }
-   if(p.status==='pending'){er.textContent='حساب ساخته شد و منتظر تأیید مدیر اصلی است.';try{localStorage.setItem('game_session',JSON.stringify(session))}catch(e){}return}
-   if(p.status!=='active'){er.textContent=p.status==='rejected'?'درخواست عضویت رد شده است.':'دسترسی این حساب فعال نیست.';return}
+   const response=await fetch(SB_BASE+'/functions/v1/username-auth',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({action,username,password})});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.error||'ورود یا ثبت‌نام انجام نشد.');
+   const session=data.session,p=data.profile;
+   if(!session?.access_token||!p?.id)throw new Error('اطلاعات حساب از سرور کامل دریافت نشد.');
+   if(p.status!=='active')throw new Error('دسترسی این حساب فعال نیست.');
    authSession=session;
    me={n:p.username,loginUsername:p.admin_login_username||p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
    try{localStorage.setItem('game_session',JSON.stringify(session))}catch(e){}
+   history.replaceState({},document.title,location.pathname+location.search);
    me.admin?vAdmin():vLobby();
   }catch(e){er.textContent='خطا: '+(e.message||e)}
   finally{buttons.forEach(x=>x.disabled=false)}
