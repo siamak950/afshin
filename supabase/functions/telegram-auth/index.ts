@@ -57,27 +57,30 @@ Deno.serve(async req => {
     let publishable=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
     if(!publishable&&keyBag){try{const parsed=JSON.parse(keyBag);publishable=parsed.default||Object.values(parsed)[0] as string||"";}catch{}}
     if(!botToken||!url||!serviceKey||!publishable) return json({error:"server_secrets_not_configured"},500);
-    const tg=await validateInitData(String(body.initData||""),botToken);
     const admin=createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
+    if(action==="set_admin_username") {
+      const token=(req.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      if(!token) return json({error:"admin_session_required"},401);
+      const client=createClient(url,publishable,{auth:{autoRefreshToken:false,persistSession:false}});
+      const verified=await client.auth.getUser(token);
+      const authUser=verified.data.user;
+      if(verified.error||!authUser) return json({error:"invalid_session"},401);
+      const found=await admin.from("game_profiles").select("id,role,status").eq("id",authUser.id).maybeSingle();
+      if(found.error||!found.data) return json({error:"profile_not_found"},404);
+      if(!["owner","manager"].includes(found.data.role)||found.data.status!=="active") return json({error:"admin_only"},403);
+      const next=String(body.loginUsername||"").trim().replace(/^@/,"").toLowerCase();
+      if(!/^[a-z][a-z0-9_]{4,31}$/.test(next)) return json({error:"admin_username_invalid"},400);
+      const changed=await admin.from("game_profiles").update({admin_login_username:next}).eq("id",authUser.id).select("admin_login_username").single();
+      if(changed.error) return json({error:changed.error.code==="23505"?"admin_username_taken":"admin_username_update_failed"},400);
+      return json({admin_login_username:changed.data.admin_login_username});
+    }
+    const tg=await validateInitData(String(body.initData||""),botToken);
     const email="tg_"+tg.id+"@telegram.invalid";
     const lookup=await admin.from("game_profiles").select("id,username,admin_login_username,role,status,coins,telegram_user_id,suspended_until").eq("telegram_user_id",tg.id).maybeSingle();
     if(lookup.error) throw new Error("profile_lookup_failed:"+lookup.error.message);
     let profile:any=lookup.data;
     let authId:string;
     const ownerTelegramId=Deno.env.get("OWNER_TELEGRAM_ID")||"";
-    if(action==="set_admin_username") {
-      const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
-      if(!token) return json({error:"admin_session_required"},401);
-      const client=createClient(url,publishable,{auth:{autoRefreshToken:false,persistSession:false}});
-      const verified=await client.auth.getUser(token);
-      if(verified.error||!verified.data.user||!profile||profile.id!==verified.data.user.id) return json({error:"admin_identity_mismatch"},403);
-      if(!["owner","manager"].includes(profile.role)||profile.status!=="active") return json({error:"admin_only"},403);
-      const next=String(body.loginUsername||"").trim().replace(/^@/,"").toLowerCase();
-      if(!/^[a-z][a-z0-9_]{4,31}$/.test(next)) return json({error:"admin_username_invalid"},400);
-      const changed=await admin.from("game_profiles").update({admin_login_username:next}).eq("id",profile.id).select("admin_login_username").single();
-      if(changed.error) return json({error:changed.error.code==="23505"?"admin_username_taken":"admin_username_update_failed"},400);
-      return json({admin_login_username:changed.data.admin_login_username});
-    }
     if(action==="register") {
       if(!/^[a-z][a-z0-9_]{4,31}$/.test(tg.username)) return json({error:"telegram_username_required"},400);
       if(!profile) {
