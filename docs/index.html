@@ -401,7 +401,7 @@ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'
  async function requestAuth(action,password){
   const email=(action==='register'?$('#regEmail').value:$('#loginUsername').value).trim().toLowerCase();
   const username=($('#tgUsername')?.value||'').trim().replace(/^@/,'').toLowerCase();
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){er.textContent='ایمیل معتبر وارد کن.';return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){er.textContent='ایمیل معتبر وارد کن.';return}
   if(action==='register'&&!/^[a-z][a-z0-9_]{4,31}$/.test(username)){er.textContent='نام کاربری باید ۵ تا ۳۲ کاراکتر انگلیسی، عدد یا _ باشد.';return}
   er.textContent=action==='register'?'در حال ساخت حساب مستقل...':'در حال ورود به حساب...';
   const buttons=[$('#registerBtn'),$('#loginBtn')].filter(Boolean);buttons.forEach(x=>x.disabled=true);
