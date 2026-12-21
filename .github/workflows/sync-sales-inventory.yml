@@ -1,6 +1,11 @@
 name: Sync Cloudflare configs into sales inventory
 
 on:
+  push:
+    branches: [master]
+    paths:
+      - "scripts/sync_sales_inventory.py"
+      - ".github/workflows/sync-sales-inventory.yml"
   schedule:
     - cron: "50 */8 * * *"
   workflow_dispatch:
