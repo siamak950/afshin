@@ -943,7 +943,7 @@ def ai_chat_reply(chat, prompt):
 
 def game_launch_menu():
     return {"inline_keyboard":[
-        [{"text":"🎮 ورود به Arena Play","web_app":{"url":"https://siamak950.github.io/arena-play1/"}}]
+        [{"text":"🎮 ورود به Arena Play","web_app":{"url":"https://siamak950.github.io/arena-play1/?v=20261222-2"}}]
     ]}
 
 def menu():
