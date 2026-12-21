@@ -1,2 +1,5 @@
 [functions.telegram-auth]
 verify_jwt = false
+
+[functions.username-auth]
+verify_jwt = false
