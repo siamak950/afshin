@@ -30,7 +30,12 @@ begin
     (id, username, display_name, role, status, coins)
   values
     (new.id, player_email, player_email, 'player', 'active', 100)
-  on conflict (id) do nothing;
+  on conflict (id) do update
+    set username = excluded.username,
+        display_name = excluded.display_name,
+        status = 'active',
+        updated_at = now()
+    where public.game_profiles.role = 'player';
 
   return new;
 end;
