@@ -404,7 +404,7 @@ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'
   er.textContent=action==='register'?'در حال ساخت حساب...':'در حال ورود...';
   const buttons=[$('#registerBtn'),$('#loginBtn')].filter(Boolean);buttons.forEach(x=>x.disabled=true);
   try{
-   const response=await fetch(SB_BASE+'/functions/v1/username-auth',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({action,username,password})});
+   const response=await fetch(SB_BASE+'/functions/v1/smooth-service',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({action,username,password})});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(data.error||'ورود یا ثبت‌نام انجام نشد.');
    const session=data.session,p=data.profile;
