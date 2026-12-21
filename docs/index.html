@@ -390,7 +390,7 @@ function login(){
 <label>تکرار رمز عبور</label><input id="regPass2" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="رمز را دوباره وارد کن">
 <button id="registerBtn" class="primary-auth" style="width:100%">ساخت حساب و ورود به بازی <span>←</span></button></div>
 <div id="loginBox" class="auth-form"><div class="form-caption">ورود امن <small>بازیکن و مدیر از همین بخش وارد می‌شوند</small></div>
-<label>ایمیل حساب</label><input id="loginUsername" class="auth-input" type="email" dir="ltr" value="" placeholder="name@example.com" autocomplete="username">
+<label>ایمیل یا نام کاربری مدیر</label><input id="loginUsername" class="auth-input" type="text" dir="ltr" value="" placeholder="ایمیل یا نام کاربری" autocomplete="username">
 <label>رمز عبور</label><input id="loginPass" class="auth-input" type="password" autocomplete="current-password" placeholder="رمز عبور">
 <button id="loginBtn" class="primary-auth" style="width:100%">ورود به حساب <span>←</span></button></div>
 <div class="auth-error" id="er"></div><div class="secure-note"><span>🔒</span><div><b>ورود مستقل و امن</b><small>از داخل برنامه اندروید یا مرورگر وارد شو. حساب و امتیازهای مجازی روی سرور Supabase ذخیره می‌شوند و به تلگرام وابسته نیستند.</small></div></div>
@@ -400,31 +400,40 @@ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'
  regTab.onclick=()=>show(true);loginTab.onclick=()=>show(false);
  async function requestAuth(action,password){
   const email=(action==='register'?$('#regEmail').value:$('#loginUsername').value).trim().toLowerCase();
+  const telegramLogin=action==='login'&&!!getTelegramInitData();
   const username=($('#tgUsername')?.value||'').trim().replace(/^@/,'').toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){er.textContent='ایمیل معتبر وارد کن.';return}
+  if(!telegramLogin&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){er.textContent='ایمیل معتبر وارد کن.';return}
   if(action==='register'&&!/^[a-z][a-z0-9_]{4,31}$/.test(username)){er.textContent='نام کاربری باید ۵ تا ۳۲ کاراکتر انگلیسی، عدد یا _ باشد.';return}
   er.textContent=action==='register'?'در حال ساخت حساب مستقل...':'در حال ورود به حساب...';
   const buttons=[$('#registerBtn'),$('#loginBtn')].filter(Boolean);buttons.forEach(x=>x.disabled=true);
   try{
-   let response,data;
-   if(action==='register'){
-    response=await fetch(SB_BASE+'/auth/v1/signup',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password,data:{username,display_name:username}})});
+   let response,data,session,p;
+   if(telegramLogin){
+    response=await fetch(SB_BASE+'/functions/v1/telegram-auth',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({action:'login',initData:getTelegramInitData(),loginUsername:$('#loginUsername').value.trim(),password})});
+    data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||data.message||('خطای ورود مدیر '+response.status));
+    session=data.session||null;p=data.profile||null;
+    if(!session||!p?.id)throw new Error('اطلاعات حساب مدیر از سرور کامل دریافت نشد.');
    }else{
-    response=await fetch(SB_BASE+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password})});
+    if(action==='register'){
+     response=await fetch(SB_BASE+'/auth/v1/signup',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password,data:{username,display_name:username}})});
+    }else{
+     response=await fetch(SB_BASE+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password})});
+    }
+    data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||('خطای ورود/ثبت‌نام '+response.status));
+    session=data.access_token?data:(data.session||null);
+    if(!session){
+     er.textContent='حساب ساخته شد. ایمیل تأیید را باز کن و بعد از تأیید، از بخش ورود وارد شو.';
+     show(false);$('#loginUsername').value=email;return;
+    }
+    const user=data.user||session.user;
+    if(!user?.id)throw new Error('شناسه حساب از سرور دریافت نشد.');
+    const pr=await fetch(SB_BASE+'/rest/v1/game_profiles?select=id,username,admin_login_username,telegram_user_id,coins,role,status&id=eq.'+encodeURIComponent(user.id),{headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token},cache:'no-store'});
+    if(!pr.ok)throw new Error('حساب ایجاد شد اما پروفایل خوانده نشد (HTTP '+pr.status+').');
+    const rows=await pr.json();p=rows&&rows[0];
+    if(!p)throw new Error('پروفایل بازی هنوز ساخته نشده است. کمی بعد دوباره وارد شو.');
    }
-   data=await response.json().catch(()=>({}));
-   if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||('خطای ورود/ثبت‌نام '+response.status));
-   const session=data.access_token?data:(data.session||null);
-   if(!session){
-    er.textContent='حساب ساخته شد. ایمیل تأیید را باز کن و بعد از تأیید، از بخش ورود وارد شو.';
-    show(false);$('#loginUsername').value=email;return;
-   }
-   const user=data.user||session.user;
-   if(!user?.id)throw new Error('شناسه حساب از سرور دریافت نشد.');
-   const pr=await fetch(SB_BASE+'/rest/v1/game_profiles?select=id,username,admin_login_username,telegram_user_id,coins,role,status&id=eq.'+encodeURIComponent(user.id),{headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token},cache:'no-store'});
-   if(!pr.ok)throw new Error('حساب ایجاد شد اما پروفایل خوانده نشد (HTTP '+pr.status+').');
-   const rows=await pr.json(),p=rows&&rows[0];
-   if(!p)throw new Error('پروفایل بازی هنوز ساخته نشده است. کمی بعد دوباره وارد شو.');
    if(p.status==='pending'){er.textContent='حساب ساخته شد و منتظر تأیید مدیر اصلی است.';try{localStorage.setItem('game_session',JSON.stringify(session))}catch(e){}return}
    if(p.status!=='active'){er.textContent=p.status==='rejected'?'درخواست عضویت رد شده است.':'دسترسی این حساب فعال نیست.';return}
    authSession=session;
