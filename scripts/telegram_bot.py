@@ -1079,7 +1079,7 @@ def config_change_start(chat,user):
     send(chat,"\n".join(lines))
 
 def ensure_config_packages():
-    """Create the four standard VPN packages if missing; safe to run repeatedly."""
+    """Create/update the four one-month VPN packages; safe to run repeatedly."""
     if not db_ready():
         raise RuntimeError("Supabase is not configured")
     packages = [
@@ -1097,11 +1097,11 @@ def ensure_config_packages():
             "limit": "1"
         })
         product = {
-            "name": f"بسته کانفیگ {volume} گیگ",
+            "name": f"بسته کانفیگ {volume} گیگ | یک ماهه",
             "service_type": "VPN",
             "price": price,
             "volume_gb": volume,
-            "duration_days": None,
+            "duration_days": 30,
             "active": True
         }
         if rows:
