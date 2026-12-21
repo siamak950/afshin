@@ -383,53 +383,66 @@ function login(){
 <section class="auth-panel"><div class="panel-head"><span class="panel-icon">◈</span><div><h2>خوش اومدی!</h2><p>برای ورود به میدان بازی آماده‌ای؟</p></div></div>
 <div class="seg auth-tabs"><button id="loginTab" class="on">ورود به حساب</button><button id="regTab" class="g">ساخت حساب جدید</button></div>
 <div id="regBox" style="display:none" class="auth-form"><div class="form-caption">ثبت‌نام بازیکن <small>فقط یک‌بار حساب بساز</small></div>
-<label>نام کاربری تلگرام</label><div class="input-wrap"><span>@</span><input id="tgUsername" dir="ltr" readonly value="${validTgName?esc(tgName):'نام کاربری تلگرام در دسترس نیست'}"></div>
-<div class="hint">نام کاربری به‌صورت خودکار از تلگرام دریافت می‌شود و قابل تغییر نیست.</div>
+<label>نام کاربری بازی</label><div class="input-wrap"><span>@</span><input id="tgUsername" dir="ltr" maxlength="32" autocomplete="username" value="${validTgName?esc(tgName):''}" placeholder="حداقل ۵ حرف انگلیسی"></div>
+<label>ایمیل معتبر</label><input id="regEmail" class="auth-input" type="email" dir="ltr" autocomplete="email" placeholder="name@example.com">
+<div class="hint">برای ورود مستقل از تلگرام، ایمیل و رمز عبور خودت را ثبت کن. ممکن است برای فعال‌سازی، ایمیل تأیید ارسال شود.</div>
 <label>رمز عبور جدید</label><input id="regPass" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
 <label>تکرار رمز عبور</label><input id="regPass2" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="رمز را دوباره وارد کن">
-<button id="registerBtn" class="primary-auth" style="width:100%" ${validTgName?'':'disabled'}>ساخت حساب و ورود به بازی <span>←</span></button></div>
+<button id="registerBtn" class="primary-auth" style="width:100%">ساخت حساب و ورود به بازی <span>←</span></button></div>
 <div id="loginBox" class="auth-form"><div class="form-caption">ورود امن <small>بازیکن و مدیر از همین بخش وارد می‌شوند</small></div>
-<label>نام کاربری ورود</label><input id="loginUsername" class="auth-input" dir="ltr" value="${validTgName?esc(tgName):''}" placeholder="نام کاربری ورود" autocomplete="username">
+<label>ایمیل حساب</label><input id="loginUsername" class="auth-input" type="email" dir="ltr" value="" placeholder="name@example.com" autocomplete="username">
 <label>رمز عبور</label><input id="loginPass" class="auth-input" type="password" autocomplete="current-password" placeholder="رمز عبور">
 <button id="loginBtn" class="primary-auth" style="width:100%">ورود به حساب <span>←</span></button></div>
-<div class="auth-error" id="er"></div><div class="secure-note"><span>🔒</span><div><b>ورود امن از طریق تلگرام</b><small>بازی را از دکمه داخل ربات تلگرام باز کن. اطلاعات حساب و امتیازها به حساب کاربری متصل‌اند.</small></div></div>
+<div class="auth-error" id="er"></div><div class="secure-note"><span>🔒</span><div><b>ورود مستقل و امن</b><small>از داخل برنامه اندروید یا مرورگر وارد شو. حساب و امتیازهای مجازی روی سرور Supabase ذخیره می‌شوند و به تلگرام وابسته نیستند.</small></div></div>
 <div class="auth-bottom">LIIVAN & TOOP <span>•</span> GAME ARENA</div></section></div></div>`; 
 const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'),loginTab=$('#loginTab');
  const show=reg=>{regBox.style.display=reg?'block':'none';loginBox.style.display=reg?'none':'block';regTab.classList.toggle('on',reg);loginTab.classList.toggle('on',!reg);er.textContent=''};
  regTab.onclick=()=>show(true);loginTab.onclick=()=>show(false);
  async function requestAuth(action,password){
-  const initData=getTelegramInitData();
-  if(!initData){er.textContent='اطلاعات امن تلگرام دریافت نشد. بازی را از داخل ربات باز کنید.';return}
-  er.textContent=action==='register'?'در حال ایجاد حساب...':'در حال بررسی رمز عبور...';
+  const email=(action==='register'?$('#regEmail').value:$('#loginUsername').value).trim().toLowerCase();
+  const username=($('#tgUsername')?.value||'').trim().replace(/^@/,'').toLowerCase();
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){er.textContent='ایمیل معتبر وارد کن.';return}
+  if(action==='register'&&!/^[a-z][a-z0-9_]{4,31}$/.test(username)){er.textContent='نام کاربری باید ۵ تا ۳۲ کاراکتر انگلیسی، عدد یا _ باشد.';return}
+  er.textContent=action==='register'?'در حال ساخت حساب مستقل...':'در حال ورود به حساب...';
   const buttons=[$('#registerBtn'),$('#loginBtn')].filter(Boolean);buttons.forEach(x=>x.disabled=true);
   try{
-   const response=await fetch('https://picnglvztaremrbbcxii.supabase.co/functions/v1/dynamic-function',{
-    method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_xTLgwpJZOryRqmVCSslyvA_Tu2xdNrb'},
-    body:JSON.stringify({action,password,initData,loginUsername:action==='login'?$('#loginUsername').value.trim().replace(/^@/,'').toLowerCase():undefined})
-   });
-   const data=await response.json().catch(()=>({}));
-   if(!response.ok)throw new Error(data.error||'درخواست ناموفق بود (HTTP '+response.status+')');
-   if(!data.profile||!data.session)throw new Error('پاسخ ورود ناقص است');
-   const p=data.profile;
-   if(p.status==='pending'){er.textContent='حساب ساخته شد و منتظر تأیید مدیر اصلی است.';return}
-   if(p.status!=='active'){er.textContent=p.status==='rejected'?'درخواست عضویت شما رد شده است.':'دسترسی این حساب فعال نیست.';return}
-   authSession=data.session;
+   let response,data;
+   if(action==='register'){
+    response=await fetch(SB_BASE+'/auth/v1/signup',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password,data:{username,display_name:username}})});
+   }else{
+    response=await fetch(SB_BASE+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password})});
+   }
+   data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||('خطای ورود/ثبت‌نام '+response.status));
+   const session=data.access_token?data:(data.session||null);
+   if(!session){
+    er.textContent='حساب ساخته شد. ایمیل تأیید را باز کن و بعد از تأیید، از بخش ورود وارد شو.';
+    show(false);$('#loginUsername').value=email;return;
+   }
+   const user=data.user||session.user;
+   if(!user?.id)throw new Error('شناسه حساب از سرور دریافت نشد.');
+   const pr=await fetch(SB_BASE+'/rest/v1/game_profiles?select=id,username,admin_login_username,telegram_user_id,coins,role,status&id=eq.'+encodeURIComponent(user.id),{headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token},cache:'no-store'});
+   if(!pr.ok)throw new Error('حساب ایجاد شد اما پروفایل خوانده نشد (HTTP '+pr.status+').');
+   const rows=await pr.json(),p=rows&&rows[0];
+   if(!p)throw new Error('پروفایل بازی هنوز ساخته نشده است. کمی بعد دوباره وارد شو.');
+   if(p.status==='pending'){er.textContent='حساب ساخته شد و منتظر تأیید مدیر اصلی است.';try{localStorage.setItem('game_session',JSON.stringify(session))}catch(e){}return}
+   if(p.status!=='active'){er.textContent=p.status==='rejected'?'درخواست عضویت رد شده است.':'دسترسی این حساب فعال نیست.';return}
+   authSession=session;
    me={n:p.username,loginUsername:p.admin_login_username||p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
-   try{localStorage.setItem('game_session',JSON.stringify(data.session))}catch(e){}
+   try{localStorage.setItem('game_session',JSON.stringify(session))}catch(e){}
    me.admin?vAdmin():vLobby();
   }catch(e){er.textContent='خطا: '+(e.message||e)}
   finally{buttons.forEach(x=>x.disabled=false)}
  }
  $('#registerBtn').onclick=()=>{
   const p=$('#regPass').value,p2=$('#regPass2').value;
-  if(!validTgName){er.textContent='برای ثبت‌نام باید در تلگرام نام کاربری معتبر داشته باشید.';return}
   if(p.length<8){er.textContent='رمز عبور باید حداقل ۸ کاراکتر باشد.';return}
   if(p!==p2){er.textContent='تکرار رمز عبور با رمز اصلی یکسان نیست.';return}
   requestAuth('register',p);
  };
  $('#loginBtn').onclick=()=>{
   const p=$('#loginPass').value;
-  if(p.length<8){er.textContent='رمز عبور را وارد کنید.';return}
+  if(p.length<8){er.textContent='رمز عبور باید حداقل ۸ کاراکتر باشد.';return}
   requestAuth('login',p);
  };
  $('#loginPass').addEventListener('keydown',e=>{if(e.key==='Enter')$('#loginBtn').click()});
