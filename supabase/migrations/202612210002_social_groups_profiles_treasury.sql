@@ -99,10 +99,19 @@ create table if not exists public.game_spectators (
   primary key(room_id,user_id)
 );
 
+create or replace function public.game_profile_update_allowed(p_id uuid,p_role text,p_status text,p_coins bigint)
+returns boolean language sql stable security definer set search_path=public
+as $ select p_id=auth.uid() and exists(select 1 from public.game_profiles p where p.id=p_id and p.role=p_role and p.status=p_status and p.coins=p_coins) $;
+
+create or replace function public.game_group_is_member(p_group uuid,p_user uuid default auth.uid())
+returns boolean language sql stable security definer set search_path=public
+as $ select exists(select 1 from public.game_group_members m where m.group_id=p_group and m.user_id=p_user) $;
+
 alter table public.game_profiles enable row level security;
 drop policy if exists "game profile self update" on public.game_profiles;
 create policy "game profile self update" on public.game_profiles
-for update to authenticated using (id=auth.uid()) with check (id=auth.uid() and role = (select p.role from public.game_profiles p where p.id=auth.uid()) and status = (select p.status from public.game_profiles p where p.id=auth.uid()) and coins = (select p.coins from public.game_profiles p where p.id=auth.uid()));
+for update to authenticated using (id=auth.uid())
+with check (public.game_profile_update_allowed(id,role,status,coins));
 
 alter table public.game_follows enable row level security;
 alter table public.game_groups enable row level security;
@@ -129,11 +138,11 @@ create policy "groups discoverable" on public.game_groups for select to authenti
 );
 drop policy if exists "group members visible" on public.game_group_members;
 create policy "group members visible" on public.game_group_members for select to authenticated using (
- public.game_is_active() and (user_id=auth.uid() or public.game_is_manager() or exists(select 1 from public.game_group_members x where x.group_id=group_id and x.user_id=auth.uid()))
+ public.game_is_active() and (user_id=auth.uid() or public.game_is_manager() or public.game_group_is_member(group_id,auth.uid()))
 );
 drop policy if exists "group messages visible" on public.game_group_messages;
 create policy "group messages visible" on public.game_group_messages for select to authenticated using (
- exists(select 1 from public.game_group_members m where m.group_id=game_group_messages.group_id and m.user_id=auth.uid())
+ public.game_group_is_member(game_group_messages.group_id,auth.uid())
 );
 drop policy if exists "group invites visible" on public.game_group_invites;
 create policy "group invites visible" on public.game_group_invites for select to authenticated using (invited_user_id=auth.uid() or invited_by=auth.uid() or public.game_is_manager());
