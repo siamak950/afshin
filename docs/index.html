@@ -412,7 +412,7 @@ function login(){
   authSession=session;try{localStorage.setItem('game_session',JSON.stringify(session))}catch(e){}
   me={n:p.username,loginUsername:p.admin_login_username||p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
   history.replaceState({},document.title,location.pathname+location.search);
-  me.admin?vAdmin():vHub();
+  me.admin?vAdmin():(PEND?vLobby():vHub());
  }
  async function runEmailAuth(action){
   const email=(action==='register'?$('#regEmail').value:$('#loginEmail').value).trim().toLowerCase();
@@ -932,7 +932,7 @@ async function boot(){
   authSession=session;
   me={n:p.username,loginUsername:p.admin_login_username||p.username,telegramId:p.telegram_user_id,authId:p.id,coins:Number(p.coins)||0,role:p.role==='owner'?'owner':p.role==='manager'?'sub':'user',admin:p.role==='owner'||p.role==='manager',sub:p.role==='manager'};
   TGAPP=getTGAPP();if(TGAPP){TGAPP.ready();TGAPP.expand();}
-  me.admin?vAdmin():vLobby();
+  me.admin?vAdmin():(PEND?vLobby():vHub());
  }catch(e){try{localStorage.removeItem('game_session')}catch(_){}login();}
 }
 function doBack(){if(!me)return;const d=$('#dw');if(d&&d.classList.contains('open'))return closeDr();if(!me.admin&&watch){leave();vLobby()}}
