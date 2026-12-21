@@ -943,7 +943,7 @@ def ai_chat_reply(chat, prompt):
 
 def game_launch_menu():
     return {"inline_keyboard":[
-        [{"text":"🎮 باز کردن بازی لیوان و توپ","web_app":{"url":"https://siamak950.github.io/afshin/?v=20261220-5"}}]
+        [{"text":"🎮 ورود به Arena Play","web_app":{"url":"https://siamak950.github.io/arena-play1/"}}]
     ]}
 
 def menu():
