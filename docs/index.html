@@ -383,9 +383,8 @@ function login(){
 <section class="auth-panel"><div class="panel-head"><span class="panel-icon">◈</span><div><h2>خوش اومدی!</h2><p>برای ورود به میدان بازی آماده‌ای؟</p></div></div>
 <div class="seg auth-tabs"><button id="loginTab" class="on">ورود به حساب</button><button id="regTab" class="g">ساخت حساب جدید</button></div>
 <div id="regBox" style="display:none" class="auth-form"><div class="form-caption">ثبت‌نام بازیکن <small>فقط یک‌بار حساب بساز</small></div>
-<label>نام کاربری بازی</label><div class="input-wrap"><span>@</span><input id="tgUsername" dir="ltr" maxlength="32" autocomplete="username" value="${validTgName?esc(tgName):''}" placeholder="حداقل ۵ حرف انگلیسی"></div>
-<label>ایمیل معتبر</label><input id="regEmail" class="auth-input" type="email" dir="ltr" autocomplete="email" placeholder="name@example.com">
-<div class="hint">برای ورود مستقل از تلگرام، ایمیل و رمز عبور خودت را ثبت کن. ممکن است برای فعال‌سازی، ایمیل تأیید ارسال شود.</div>
+<label>ایمیل (نام کاربری شما)</label><input id="regEmail" class="auth-input" type="email" dir="ltr" autocomplete="email" placeholder="name@example.com">
+<div class="hint">ایمیل شما نام کاربری حساب بازی خواهد بود. پس از ثبت‌نام، با همین ایمیل و رمز وارد می‌شوید.</div>
 <label>رمز عبور جدید</label><input id="regPass" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
 <label>تکرار رمز عبور</label><input id="regPass2" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="رمز را دوباره وارد کن">
 <button id="registerBtn" class="primary-auth" style="width:100%">ساخت حساب و ورود به بازی <span>←</span></button></div>
@@ -401,9 +400,8 @@ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'
  async function requestAuth(action,password){
   const email=(action==='register'?$('#regEmail').value:$('#loginUsername').value).trim().toLowerCase();
   const telegramLogin=false; // ورود ایمیلی همیشه از Supabase Auth انجام می‌شود، حتی اگر صفحه داخل تلگرام باز شده باشد.
-  const username=($('#tgUsername')?.value||'').trim().replace(/^@/,'').toLowerCase();
-  if(!telegramLogin&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){er.textContent='ایمیل معتبر وارد کن.';return}
-  if(action==='register'&&!/^[a-z][a-z0-9_]{4,31}$/.test(username)){er.textContent='نام کاربری باید ۵ تا ۳۲ کاراکتر انگلیسی، عدد یا _ باشد.';return}
+  const username=email;
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){er.textContent='ایمیل معتبر وارد کن.';return}
   er.textContent=action==='register'?'در حال ساخت حساب مستقل...':'در حال ورود به حساب...';
   const buttons=[$('#registerBtn'),$('#loginBtn')].filter(Boolean);buttons.forEach(x=>x.disabled=true);
   try{
@@ -416,7 +414,7 @@ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'
     if(!session||!p?.id)throw new Error('اطلاعات حساب مدیر از سرور کامل دریافت نشد.');
    }else{
     if(action==='register'){
-     response=await fetch(SB_BASE+'/auth/v1/signup',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password,data:{username,display_name:username}})});
+     response=await fetch(SB_BASE+'/auth/v1/signup',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password,data:{username:email,display_name:email}})});
     }else{
      response=await fetch(SB_BASE+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({email,password})});
     }
@@ -424,7 +422,7 @@ const er=$('#er'),regBox=$('#regBox'),loginBox=$('#loginBox'),regTab=$('#regTab'
     if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||('خطای ورود/ثبت‌نام '+response.status));
     session=data.access_token?data:(data.session||null);
     if(!session){
-     er.textContent='حساب ساخته شد. ایمیل تأیید را باز کن و بعد از تأیید، از بخش ورود وارد شو.';
+     er.textContent='حساب ساخته شد؛ برای ورود فوری، مدیر سامانه باید تأیید ایمیل را در تنظیمات Supabase خاموش کند. سپس با همین ایمیل و رمز وارد شو.';
      show(false);$('#loginUsername').value=email;return;
     }
     const user=data.user||session.user;
