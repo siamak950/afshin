@@ -59,7 +59,7 @@ Deno.serve(async req => {
     if(!botToken||!url||!serviceKey||!publishable) return json({error:"server_secrets_not_configured"},500);
     const admin=createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
     if(action==="set_admin_username") {
-      const token=(req.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       if(!token) return json({error:"admin_session_required"},401);
       const client=createClient(url,publishable,{auth:{autoRefreshToken:false,persistSession:false}});
       const verified=await client.auth.getUser(token);
