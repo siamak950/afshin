@@ -627,6 +627,7 @@ function vHokmLobby(){
  hokmRefreshRooms();
 }
 function vHokmRoom(id){
+ markPage('hokmroom');
  hokmStopPoll();hokmRoomId=id;localStorage.setItem('hokm_room_id',id);
  const a=$('#app');a.className='hokm-fullscreen';
  a.innerHTML=`<style>
@@ -946,8 +947,9 @@ async function boot(){
   me.admin?vAdmin():(PEND?vLobby():vHub());
  }catch(e){login();const er=$('#er');if(er)er.textContent='ارتباط با سرور برقرار نشد یا نشست نیاز به بررسی دارد. اینترنت را بررسی و دوباره تلاش کن.';}
 }
-function markPage(page){try{const st={page};if(history.state&&history.state.page)history.pushState(st,'');else history.replaceState(st,'')}catch(e){}}
-function doBack(ev){if(!me)return;const d=$('#dw');if(d&&d.classList.contains('open')){closeDr();return;}const page=ev&&ev.state&&ev.state.page||history.state&&history.state.page;if(page==='hub'){leave();vHub();return;}if(page==='cups'){leave();vLobby();return;}if(page==='hokm'){vHokmLobby();return;}if(page==='soon'){vHub();return;}if(!me.admin&&watch){leave();vLobby();return;}if(!me.admin){vHub();return;}}
+let historyRestore=false;
+function markPage(page){try{const st={page};if(historyRestore){history.replaceState(st,'');historyRestore=false;}else if(history.state&&history.state.page)history.pushState(st,'');else history.replaceState(st,'')}catch(e){historyRestore=false}}
+function doBack(ev){if(!me)return;const d=$('#dw');if(d&&d.classList.contains('open')){closeDr();return;}const page=ev&&ev.state&&ev.state.page||history.state&&history.state.page;historyRestore=true;if(page==='hub'){leave();vHub();return;}if(page==='cups'){leave();vLobby();return;}if(page==='hokm'){vHokmLobby();return;}if(page==='hokmroom'){vHokmLobby();return;}if(page==='soon'){vHub();return;}if(!me.admin&&watch){leave();vLobby();return;}if(!me.admin){vHub();return;}historyRestore=false;}
 function back(){if(history.state&&history.state.d){history.back();return;}if(history.state&&history.state.page){history.back();return;}doBack({state:{page:me&&!me.admin?'hub':'cups'}})}
 
 window.addEventListener('popstate',doBack);
