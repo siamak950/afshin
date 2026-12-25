@@ -1,7 +1,10 @@
-Last proxy refresh: 2026-12-25 06:30 UTC
-MTProto entries: 1497
-SOCKS5 entries: 7753
+Last proxy refresh: 2026-12-25 15:50 UTC
+MTProto entries: 1184
+SOCKS5 entries: 7765
 MTProto sources: 6
 SOCKS5 sources: 2
-Sources failed: 1
+Sources failed: 4
 MTProto https://raw.githubusercontent.com/iwizard7/MTProxy_list/data/working.txt: HTTPError
+MTProto https://raw.githubusercontent.com/Surfboardv2ray/TGProto/main/proxies.txt: HTTPError
+MTProto https://raw.githubusercontent.com/kort0881/telegram-proxy-collector/main/verified/proxy_links_tme_clean.txt: HTTPError
+SOCKS5 https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt: HTTPError
