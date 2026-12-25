@@ -1,4 +1,7 @@
-Last successful refresh: 2026-12-24 21:17 UTC
-Unique entries: 21418
+Last successful refresh: 2026-12-25 05:55 UTC
+Unique entries: 19157
 Sources configured: 34
-Sources failed: 0
+Sources failed: 2
+Source errors (other sources may still have succeeded):
+https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/main/Config/trojan.txt: HTTPError: HTTP Error 503: Backend.max_conn reached
+https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/main/Config/Samantel.txt: HTTPError: HTTP Error 503: Backend.max_conn reached
