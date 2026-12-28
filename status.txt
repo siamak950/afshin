@@ -1,4 +1,11 @@
-Last successful refresh: 2026-12-28 06:18 UTC
-Unique entries: 15430
+Last successful refresh: 2026-12-28 18:59 UTC
+Unique entries: 13316
 Sources configured: 34
-Sources failed: 0
+Sources failed: 6
+Source errors (other sources may still have succeeded):
+https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/main/Config/Samantel.txt: HTTPError: HTTP Error 503: Backend.max_conn reached
+https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/main/Config/Shatel.txt: HTTPError: HTTP Error 503: Backend.max_conn reached
+https://raw.githubusercontent.com/kasesm/Free-Config/main/all_raw.txt: HTTPError: HTTP Error 404: Not Found
+https://raw.githubusercontent.com/longlon/v2ray-config/main/All_Configs_Sub.txt: HTTPError: HTTP Error 503: Backend.max_conn reached
+https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mci/sub_4.txt: HTTPError: HTTP Error 503: Backend.max_conn reached
+https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/app/sub.txt: HTTPError: HTTP Error 503: Backend.max_conn reached
