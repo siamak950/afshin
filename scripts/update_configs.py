@@ -7,6 +7,61 @@ that a node is reachable or fast from a particular Iranian ISP.
 import base64
 import re
 import urllib.request
+
+import ipaddress
+import json
+import socket
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
+
+def iran_networks():
+    nets = []
+    for url in ("https://www.ipdeny.com/ipblocks/data/aggregated/ir-aggregated.zone",
+                "https://www.ipdeny.com/ipv6/ipaddresses/aggregated/ir-aggregated.zone"):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "afshin-config-updater/4.0"})
+            with urllib.request.urlopen(req, timeout=20) as response:
+                for line in response.read().decode().splitlines():
+                    line = line.strip()
+                    if line:
+                        nets.append(ipaddress.ip_network(line, strict=False))
+        except Exception as exc:
+            raise RuntimeError(f"Could not load Iran IP ranges: {exc}")
+    if not nets:
+        raise RuntimeError("Iran IP range list is empty")
+    return nets
+
+def node_host(uri):
+    if uri.startswith("vmess://"):
+        token = uri[8:].split("#", 1)[0].split("?", 1)[0]
+        try:
+            obj = json.loads(base64.b64decode(token + "=" * (-len(token) % 4)))
+            return obj.get("add")
+        except Exception:
+            return None
+    try:
+        return urlsplit(uri).hostname
+    except Exception:
+        return None
+
+def resolve_host(host):
+    try:
+        return {ipaddress.ip_address(item[4][0].split("%", 1)[0])
+                for item in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)}
+    except Exception:
+        return set()
+
+def is_iran_host(host, networks, cache):
+    if not host:
+        return False
+    try:
+        ips = {ipaddress.ip_address(host)}
+    except ValueError:
+        if host not in cache:
+            cache[host] = resolve_host(host)
+        ips = cache[host]
+    return any(any(ip.version == net.version and ip in net for net in networks) for ip in ips)
+
 from datetime import datetime, timezone
 
 SOURCES = [
@@ -83,6 +138,16 @@ for source in SOURCES:
 if not nodes:
     raise SystemExit("No valid URI collected; preserving previously published files.")
 
+# Keep only nodes whose endpoint IP belongs to an Iranian IP allocation.
+networks = iran_networks()
+hosts = {host for host in (node_host(node) for node in nodes) if host}
+with ThreadPoolExecutor(max_workers=80) as pool:
+    resolved = dict(zip(hosts, pool.map(resolve_host, hosts)))
+iran_nodes = [node for node in nodes if is_iran_host(node_host(node), networks, resolved)]
+if not iran_nodes:
+    raise SystemExit("No Iranian endpoint detected; preserving previously published files.")
+nodes = iran_nodes
+
 plain = "\n".join(nodes) + "\n"
 with open("configs.txt", "w", encoding="utf-8") as f:
     f.write(plain)
@@ -93,7 +158,8 @@ stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 with open("status.txt", "w", encoding="utf-8") as f:
     f.write(f"Last successful refresh: {stamp}\nUnique entries: {len(nodes)}\n")
     f.write(f"Sources configured: {len(SOURCES)}\nSources failed: {len(errors)}\n")
+    f.write("Filter: endpoint IP must belong to an Iranian IP allocation\n")
     if errors:
         f.write("Source errors (other sources may still have succeeded):\n")
         f.write("\n".join(errors) + "\n")
-print(f"Published {len(nodes)} unique URI entries from {len(SOURCES)} configured sources.")
+print(f"Published {len(nodes)} Iranian endpoint URI entries from {len(SOURCES)} configured sources.")
