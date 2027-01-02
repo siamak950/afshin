@@ -10,6 +10,14 @@ import urllib.request
 from datetime import datetime, timezone
 
 SOURCES = [
+    "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/verified.txt",
+    "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/top.txt",
+    "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/verified-lite.txt",
+    "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/verified-iran.txt",
+    "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/all.txt",
+    "https://raw.githubusercontent.com/3inker/v2ray-subscription/main/subs/all_ru.txt",
+    "https://raw.githubusercontent.com/3inker/v2ray-subscription/main/subs/all_not_ru.txt",
+    "https://radarhub.top/v2ray.txt",
     "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mci/sub_1.txt",
     "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mci/sub_2.txt",
     "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mci/sub_3.txt",
@@ -38,7 +46,6 @@ SOURCES = [
     "https://raw.githubusercontent.com/iampedii/whitedns-sub/main/base64.txt",
     "https://openproxylist.com/v2ray/rawlist/text",
     "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/all/configs_base64.txt",
-    "https://raw.githubusercontent.com/kasesm/Free-Config/main/all_raw.txt",
     "https://raw.githubusercontent.com/PlanAslii/vira-v2ray-configs/main/all.txt",
     "https://raw.githubusercontent.com/barry-far/V2ray-config/main/All_Configs_Sub.txt",
     "https://raw.githubusercontent.com/youfoundamin/V2rayCollector/main/mixed_iran.txt",
