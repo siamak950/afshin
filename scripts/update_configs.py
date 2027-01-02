@@ -60,7 +60,7 @@ def is_iran_host(host, networks, cache):
         if host not in cache:
             cache[host] = resolve_host(host)
         ips = cache[host]
-    return any(any(ip.version == net.version and ip in net for net in networks) for ip in ips)
+    return bool(ips) and all(any(ip.version == net.version and ip in net for net in networks) for ip in ips)
 
 from datetime import datetime, timezone
 
