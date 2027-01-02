@@ -2,7 +2,7 @@ name: V2Ray config refresh hourly
 
 on:
   schedule:
-    - cron: "13 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 permissions:
