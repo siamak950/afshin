@@ -1,8 +1,8 @@
-name: V2Ray config refresh hourly
+name: Refresh Iranian V2Ray configs every 15 minutes
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
