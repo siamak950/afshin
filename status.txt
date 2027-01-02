@@ -1,6 +1,4 @@
-Last successful refresh: 2027-01-02 10:14 UTC
-Unique entries: 13358
-Sources configured: 34
-Sources failed: 1
-Source errors (other sources may still have succeeded):
-https://raw.githubusercontent.com/kasesm/Free-Config/main/all_raw.txt: HTTPError: HTTP Error 404: Not Found
+Last successful refresh: 2027-01-02 10:16 UTC
+Unique entries: 48392
+Sources configured: 41
+Sources failed: 0
